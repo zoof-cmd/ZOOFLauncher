@@ -53,6 +53,7 @@
 #include "net/PasteUpload.h"
 #include "net/flame/FetchFlameAPIKey.h"
 #include "settings/SettingsObject.h"
+#include "settings/Setting.h"
 #include "tools/BaseProfiler.h"
 #include "ui/dialogs/ProgressDialog.h"
 
@@ -209,6 +210,14 @@ void APIPage::loadSettings()
     ui->technicClientID->setText(s->get("TechnicClientID").toString());
 
     ui->autoServersCheckBox->setChecked(s->get("PineconeAutoServers").toBool());
+
+    // Horizon: an empty field means the default
+    for (auto [edit, key] : { std::pair{ ui->horizonBuildsRepo, "HorizonBuildsRepo" }, std::pair{ ui->horizonModIndexUrl, "HorizonModIndexUrl" },
+                              std::pair{ ui->horizonSdkMirror, "HorizonSdkMirror" } }) {
+        const auto setting = s->getSetting(key);
+        const QString value = s->get(key).toString();
+        edit->setText(setting && value == setting->defValue().toString() ? QString() : value);
+    }
 }
 
 void APIPage::applySettings()
@@ -261,6 +270,15 @@ void APIPage::applySettings()
     s->set("TechnicClientID", ui->technicClientID->text());
 
     s->set("PineconeAutoServers", ui->autoServersCheckBox->isChecked());
+
+    for (auto [edit, key] : { std::pair{ ui->horizonBuildsRepo, "HorizonBuildsRepo" }, std::pair{ ui->horizonModIndexUrl, "HorizonModIndexUrl" },
+                              std::pair{ ui->horizonSdkMirror, "HorizonSdkMirror" } }) {
+        const QString value = edit->text().trimmed();
+        if (value.isEmpty())
+            s->reset(key);
+        else
+            s->set(key, value);
+    }
 }
 
 bool APIPage::apply()
