@@ -92,7 +92,9 @@ void ResourceFolderLoadTask::executeTask()
                 m_result->resources[resource->internal_id()]->setStatus(ResourceStatus::NO_METADATA);
             }
         } else {
-            QString chopped_id = resource->internal_id().chopped(9);
+            QString chopped_id = resource->internal_id();
+            if (chopped_id.endsWith(".disabled"))
+                chopped_id.chop(9);
             if (m_result->resources.contains(chopped_id)) {
                 m_result->resources[resource->internal_id()].reset(resource);
 
