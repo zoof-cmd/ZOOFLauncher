@@ -76,6 +76,8 @@ bool setEnabled(const QString& gameRoot, const QString& id, bool enabled, QStrin
         while (!input.atEnd()) {
             lines.append(input.readLine());
         }
+        // Windows can't replace a file that is still open, so QSaveFile::commit() below would fail.
+        input.close();
     }
 
     const auto key = keyFor(id).toUtf8();
