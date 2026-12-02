@@ -1,0 +1,157 @@
+{
+    "generated_at": "2026-12-01 09:00 UTC",
+    "source_commit": "ce9a4076",
+    "mirror_base": "https://horizon-mirror.nikitagrimm.de/mods",
+    "sdk_base": "https://horizon-mirror.nikitagrimm.de",
+    "count": 5,
+    "skipped_revoked": [],
+    "mods": [
+        {
+            "id": "skins_3d",
+            "name": "3D Skins",
+            "kind": "native-mod",
+            "summary": "The outer layer of every player's skin drawn as real 3D pixels.",
+            "authors": [
+                "_idom_"
+            ],
+            "categories": [
+                "decoration"
+            ],
+            "tags": [
+                "skins",
+                "3d-skins",
+                "players",
+                "cosmetic"
+            ],
+            "license": "MIT",
+            "version": "2.0.1",
+            "published": "2026-11-20",
+            "game": "26.3",
+            "file": "skins_3d-2.0.1.hmod",
+            "sha256": "a0248c381a0e5f803aa5f4e85152ed8813a7e049699b066506a569e93db1b695",
+            "runtime": "native",
+            "uses_mixins": true,
+            "requires_sdk": true,
+            "size": 16512,
+            "status": "cached"
+        },
+        {
+            "id": "clumps",
+            "name": "Clumps",
+            "kind": "mod",
+            "summary": "Clumps XP orbs together.",
+            "authors": [
+                "Jaredlll08",
+                "GoldenRose01"
+            ],
+            "categories": [
+                "utility"
+            ],
+            "tags": [
+                "xp",
+                "optimization",
+                "port"
+            ],
+            "license": "MIT",
+            "version": "26.3.2",
+            "published": "2026-11-22",
+            "game": "26.3",
+            "file": "clumps.hmod",
+            "sha256": "43af825f42673998c648483b5d8b74984f60c7f0b84f4df23b332aafe09f7929",
+            "runtime": "wasm",
+            "uses_mixins": false,
+            "requires_sdk": false,
+            "size": 2905828,
+            "status": "cached"
+        },
+        {
+            "id": "abelha_skull",
+            "name": "Abelha skull",
+            "kind": "resourcepack",
+            "summary": "Turns the Minecraft bee into the YouTuber MoonSkull_tutoriais",
+            "authors": [
+                "MoonSkull_tutoriais"
+            ],
+            "categories": [
+                "16x",
+                "simplistic",
+                "themed"
+            ],
+            "tags": [
+                "bee",
+                "moonskull"
+            ],
+            "license": "All Rights Reserved",
+            "version": "1.0.0-fix",
+            "published": "2026-11-22",
+            "game": "26.3",
+            "file": "abelha_skull-1.0.0-fix.zip",
+            "sha256": "eac1312f9a61a91a1d2b9e490793f88877dcede2aa89f444ddc1628ee97bdb77",
+            "runtime": "resourcepack",
+            "uses_mixins": false,
+            "requires_sdk": false,
+            "size": 214429,
+            "status": "cached"
+        },
+        {
+            "id": "daybreak",
+            "name": "Daybreak",
+            "kind": "shader",
+            "summary": "Sun shadows, reflective water, waving plants, coloured light, sun rays and bloom.",
+            "authors": [
+                "hildlabs"
+            ],
+            "categories": [
+                "semi-realistic",
+                "shadows",
+                "medium"
+            ],
+            "tags": [
+                "shadows",
+                "water",
+                "reflections",
+                "bloom"
+            ],
+            "license": "MIT",
+            "version": "0.4.1",
+            "published": "2026-11-23",
+            "game": "26.3",
+            "file": "daybreak-0.4.1.hshader",
+            "sha256": "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
+            "runtime": "shader",
+            "uses_mixins": false,
+            "requires_sdk": false,
+            "size": 272932,
+            "status": "cached"
+        },
+        {
+            "id": "founders_journal",
+            "name": "Chapterloom: Founders",
+            "kind": "datapack",
+            "summary": "Optional settlement quests for Horizon 26.3. Recipes stay available unless a modpack author adds a quest requirement.",
+            "authors": [
+                "Fnux8890"
+            ],
+            "categories": [
+                "game-mechanics",
+                "utility"
+            ],
+            "tags": [
+                "quests",
+                "progression",
+                "journal"
+            ],
+            "license": "MIT",
+            "version": "1.1.2-beta.1",
+            "published": "2026-11-20",
+            "game": "26.3",
+            "file": "founders_journal-1.1.2-beta.1.zip",
+            "sha256": "e869b78fc0bfd0dec0b17bad5c228b9034a48c19b0abf15de68b2580702205b5",
+            "runtime": "datapack",
+            "uses_mixins": false,
+            "requires_sdk": false,
+            "size": 7224,
+            "status": "cached"
+        }
+    ]
+}
