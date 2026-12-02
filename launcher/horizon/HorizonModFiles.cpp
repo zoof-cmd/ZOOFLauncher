@@ -95,7 +95,8 @@ bool setEnabled(const QString& gameRoot, const QString& id, bool enabled, QStrin
     }
 
     QSaveFile output(path);
-    if (!output.open(QIODevice::WriteOnly | QIODevice::Text)) {
+    // Binary: Horizon writes this file with \n; Text mode would turn it into \r\n on Windows.
+    if (!output.open(QIODevice::WriteOnly)) {
         if (error) {
             *error = QObject::tr("Could not write %1: %2").arg(path, output.errorString());
         }

@@ -48,7 +48,7 @@ QString readFileContent(const QString& path)
 bool writeFileContent(const QString& path, const QByteArray& data)
 {
     QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
+    if (!file.open(QIODevice::WriteOnly))
         return false;
     return file.write(data) == data.size();
 }
