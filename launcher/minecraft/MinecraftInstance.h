@@ -125,6 +125,12 @@ class MinecraftInstance : public BaseInstance {
     //////  Launch stuff //////
     QList<Task::Ptr> createUpdateTask() override;
     LaunchTask* createLaunchTask(AuthSessionPtr account, MinecraftTarget::Ptr targetToJoin) override;
+
+   private:
+    //! The steps that start Minecraft: Java Edition itself, after the shared ones (meta, Java, updates).
+    void appendJavaGameSteps(LaunchTask* process, AuthSessionPtr session, MinecraftTarget::Ptr targetToJoin);
+
+   public:
     QStringList extraArguments() override;
     QStringList verboseDescription(AuthSessionPtr session, MinecraftTarget::Ptr targetToJoin) override;
     QList<Mod*> getJarMods() const;

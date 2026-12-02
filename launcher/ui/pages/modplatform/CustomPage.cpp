@@ -43,6 +43,7 @@
 #include "Version.h"
 #include "meta/Index.h"
 #include "meta/VersionList.h"
+#include "horizon/HorizonComponent.h"
 #include "minecraft/VanillaInstanceCreationTask.h"
 #include "ui/dialogs/NewInstanceDialog.h"
 
@@ -64,6 +65,7 @@ CustomPage::CustomPage(NewInstanceDialog* dialog, QWidget* parent) : QWidget(par
     connect(ui->fabricFilter, &QRadioButton::toggled, this, &CustomPage::loaderFilterChanged);
     connect(ui->quiltFilter, &QRadioButton::toggled, this, &CustomPage::loaderFilterChanged);
     connect(ui->liteLoaderFilter, &QRadioButton::toggled, this, &CustomPage::loaderFilterChanged);
+    connect(ui->horizonFilter, &QRadioButton::toggled, this, &CustomPage::loaderFilterChanged);
     connect(ui->loaderRefreshBtn, &QPushButton::clicked, this, &CustomPage::loaderRefresh);
 }
 
@@ -122,6 +124,20 @@ void CustomPage::loaderFilterChanged()
         ui->loaderVersionList->setExactFilter(BaseVersionList::ParentVersionRole, "AAA");  // empty list
         ui->loaderVersionList->setEmptyString(tr("No mod loader is selected."));
         ui->loaderVersionList->setEmptyMode(VersionListView::String);
+        suggestCurrent();
+        return;
+    } else if (ui->horizonFilter->isChecked()) {
+        // Horizon has no version list: an instance always plays its newest build.
+        m_selectedLoader = Horizon::componentUid();
+        ui->loaderVersionList->setExactFilter(BaseVersionList::ParentVersionRole, "AAA");  // empty list
+        if (minecraftVersion == Horizon::minecraftVersion())
+            ui->loaderVersionList->setEmptyString(
+                tr("Horizon always plays its newest build. It is downloaded and prepared on the first launch."));
+        else
+            ui->loaderVersionList->setEmptyString(
+                tr("Horizon is Minecraft %1 rewritten in Rust. Select Minecraft %1.").arg(Horizon::minecraftVersion()));
+        ui->loaderVersionList->setEmptyMode(VersionListView::String);
+        suggestCurrent();
         return;
     } else if (ui->neoForgeFilter->isChecked()) {
         ui->loaderVersionList->setExactFilter(BaseVersionList::ParentVersionRole, minecraftVersion);
@@ -192,6 +208,17 @@ void CustomPage::suggestCurrent()
 
     if (!m_selectedVersion) {
         dialog->setSuggestedPack();
+        return;
+    }
+
+    if (ui->horizonFilter->isChecked()) {
+        if (m_selectedVersion->descriptor() != Horizon::minecraftVersion()) {
+            dialog->setSuggestedPack();
+            return;
+        }
+        dialog->setSuggestedPack(tr("Horizon %1").arg(Horizon::minecraftVersion()),
+                                 new VanillaCreationTask(m_selectedVersion, Horizon::componentUid(), nullptr));
+        dialog->setSuggestedIcon("default");
         return;
     }
 

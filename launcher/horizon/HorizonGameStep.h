@@ -4,23 +4,28 @@
 
 #include <memory>
 
+#include "horizon/HorizonBuilds.h"
 #include "horizon/HorizonProcessStep.h"
 #include "minecraft/auth/AuthSession.h"
 #include "minecraft/launch/MinecraftTarget.h"
 
-class HorizonInstance;
+class MinecraftInstance;
 namespace Horizon {
 class ElyDiscoveryServer;
 }
 
-//! Starts Horizon's game (horizon-client) directly with this launcher's account, the way Horizon's launch guide
-//! describes for other launchers: a Microsoft or Ely.by session on stdin (Ely.by with a services discovery
-//! document that points at Ely.by), or an offline name. horizon-launcher is not involved.
+//! Starts Horizon's game (horizon-client of the build the earlier steps chose) the way Horizon's launch guide
+//! describes for other launchers: the instance's game folder, the prepared resources, and a Microsoft or Ely.by
+//! session on stdin (Ely.by with a services discovery document that points at Ely.by), or an offline name.
 class HorizonGameStep : public HorizonProcessStep {
     Q_OBJECT
 
    public:
-    HorizonGameStep(LaunchTask* parent, HorizonInstance* instance, AuthSessionPtr session, MinecraftTarget::Ptr target);
+    HorizonGameStep(LaunchTask* parent,
+                    MinecraftInstance* instance,
+                    Horizon::LaunchContextPtr context,
+                    AuthSessionPtr session,
+                    MinecraftTarget::Ptr target);
     ~HorizonGameStep() override;
 
     void executeTask() override;
@@ -28,7 +33,8 @@ class HorizonGameStep : public HorizonProcessStep {
     void finalize() override;
 
    private:
-    HorizonInstance* m_instance;
+    MinecraftInstance* m_instance;
+    Horizon::LaunchContextPtr m_context;
     AuthSessionPtr m_session;
     MinecraftTarget::Ptr m_target;
     std::unique_ptr<Horizon::ElyDiscoveryServer> m_discovery;

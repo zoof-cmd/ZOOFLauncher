@@ -184,6 +184,7 @@ class InstanceList : public QAbstractListModel {
     void saveGroupList();
     QList<InstanceId> discoverInstances();
     std::unique_ptr<BaseInstance> loadInstance(const InstanceId& id);
+    std::unique_ptr<BaseInstance> migrateHorizonInstance(std::unique_ptr<SettingsObject> settings, const QString& instanceRoot);
 
     void increaseGroupCount(const QString& group);
     void decreaseGroupCount(const QString& group);

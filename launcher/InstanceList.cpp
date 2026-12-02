@@ -55,7 +55,8 @@
 #include "InstanceTask.h"
 #include "NullInstance.h"
 #include "WatchLock.h"
-#include "horizon/HorizonInstance.h"
+#include "horizon/HorizonComponent.h"
+#include "minecraft/PackProfile.h"
 #include "minecraft/MinecraftInstance.h"
 #include "settings/INISettingsObject.h"
 
@@ -658,6 +659,30 @@ void InstanceList::propertiesChanged(BaseInstance* inst)
     }
 }
 
+std::unique_ptr<BaseInstance> InstanceList::migrateHorizonInstance(std::unique_ptr<SettingsObject> settings, const QString& instanceRoot)
+{
+    // Horizon instances used to be their own type, driven by horizon-launcher, with the game in horizon/. Horizon is
+    // now a component of an ordinary Minecraft 26.3 instance, which keeps its game in minecraft/.
+    qInfo() << "Moving the Horizon instance in" << instanceRoot << "to Minecraft 26.3 with the Horizon component";
+    const QString oldGame = FS::PathCombine(instanceRoot, "horizon");
+    const QString newGame = FS::PathCombine(instanceRoot, "minecraft");
+    if (QFileInfo(oldGame).isDir() && !QFileInfo::exists(newGame) && !QDir().rename(oldGame, newGame))
+        qWarning() << "Could not rename" << oldGame << "to" << newGame;
+
+    settings->set("InstanceType", "OneSix");
+    auto inst = std::make_unique<MinecraftInstance>(m_globalSettings, std::move(settings), instanceRoot);
+    auto profile = inst->getPackProfile();
+    if (!QFileInfo::exists(FS::PathCombine(instanceRoot, "mmc-pack.json"))) {
+        profile->buildingFromScratch();
+        profile->setComponentVersion("net.minecraft", Horizon::minecraftVersion(), true);
+        if (!Horizon::installComponent(profile))
+            qWarning() << "Could not add the Horizon component to" << instanceRoot;
+        inst->saveNow();
+    }
+    // horizon-backend/ held horizon-launcher's own copy of the game; it is no longer used and can be deleted.
+    return inst;
+}
+
 std::unique_ptr<BaseInstance> InstanceList::loadInstance(const InstanceId& id)
 {
     if (!m_groupsLoaded) {
@@ -677,7 +702,7 @@ std::unique_ptr<BaseInstance> InstanceList::loadInstance(const InstanceId& id)
     if (inst_type == "OneSix" || inst_type.isEmpty()) {
         inst.reset(new MinecraftInstance(m_globalSettings, std::move(instanceSettings), instanceRoot));
     } else if (inst_type == "Horizon") {
-        inst.reset(new HorizonInstance(m_globalSettings, std::move(instanceSettings), instanceRoot));
+        inst = migrateHorizonInstance(std::move(instanceSettings), instanceRoot);
     } else {
         inst.reset(new NullInstance(m_globalSettings, std::move(instanceSettings), instanceRoot));
     }

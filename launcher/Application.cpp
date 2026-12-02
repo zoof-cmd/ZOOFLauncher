@@ -66,7 +66,6 @@
 #include "ui/pages/global/LauncherPage.h"
 #include "ui/pages/global/MinecraftPage.h"
 #include "ui/pages/global/ProxyPage.h"
-#include "ui/pages/global/HorizonSettingsPage.h"
 
 #include "ui/setupwizard/AutoJavaWizardPage.h"
 #include "ui/setupwizard/JavaWizardPage.h"
@@ -782,13 +781,10 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         // Ely settings
         m_settings->registerSetting("ElyPatchPreference", 1);
 
-        // Horizon backend and registry mirrors
-        m_settings->registerSetting("HorizonLauncherPath", "");
+        // Horizon: where its game builds, its mod index and the SDK for native mods come from
+        m_settings->registerSetting("HorizonBuildsRepo", "zoof-cmd/horizon");
         m_settings->registerSetting("HorizonModIndexUrl", "https://horizon-mirror.nikitagrimm.de/mods/index.json");
         m_settings->registerSetting("HorizonSdkMirror", "https://horizon-mirror.nikitagrimm.de");
-        // Start Horizon's game with the account selected in this launcher (Microsoft, Ely.by or offline)
-        // instead of horizon-launcher's own Microsoft sign-in.
-        m_settings->registerSetting("HorizonUsePrismAccounts", true);
 
         // Native library workarounds
         m_settings->registerSetting("UseNativeOpenAL", false);
@@ -944,7 +940,6 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
             m_globalSettingsProvider->addPage<APIPage>();
             m_globalSettingsProvider->addPage<ExternalToolsPage>();
             m_globalSettingsProvider->addPage<ProxyPage>();
-            m_globalSettingsProvider->addPage<HorizonSettingsPage>();
         }
 
         PixmapCache::setInstance(new PixmapCache(this));

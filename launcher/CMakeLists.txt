@@ -26,14 +26,16 @@ set(CORE_SOURCES
     NullInstance.h
 
     # Horizon (Minecraft 26.3 in Rust) support
-    horizon/HorizonInstance.h
-    horizon/HorizonInstance.cpp
-    horizon/HorizonInstanceCreationTask.h
-    horizon/HorizonInstanceCreationTask.cpp
+    horizon/HorizonComponent.h
+    horizon/HorizonComponent.cpp
+    horizon/HorizonBuilds.h
+    horizon/HorizonBuilds.cpp
+    horizon/HorizonBuildTask.h
+    horizon/HorizonBuildTask.cpp
+    horizon/HorizonPrepareStep.h
+    horizon/HorizonPrepareStep.cpp
     horizon/HorizonProcessStep.h
     horizon/HorizonProcessStep.cpp
-    horizon/HorizonCliTask.h
-    horizon/HorizonCliTask.cpp
     horizon/HorizonModFiles.h
     horizon/HorizonModFiles.cpp
     horizon/HorizonModManifest.h
@@ -46,8 +48,6 @@ set(CORE_SOURCES
     horizon/HorizonModManifest.cpp
     horizon/HorizonModIndex.h
     horizon/HorizonModIndex.cpp
-    horizon/HorizonRuntimeInstallTask.h
-    horizon/HorizonRuntimeInstallTask.cpp
 
     MMCZip.h
     MMCZip.cpp
@@ -996,19 +996,13 @@ SET(LAUNCHER_SOURCES
     ui/pages/global/AppearancePage.h
     ui/pages/global/ProxyPage.cpp
     ui/pages/global/ProxyPage.h
-    ui/pages/global/HorizonSettingsPage.cpp
-    ui/pages/global/HorizonSettingsPage.h
     ui/pages/global/APIPage.cpp
     ui/pages/global/APIPage.h
 
     # GUI - platform pages
     ui/pages/modplatform/CustomPage.cpp
-    ui/pages/horizon/HorizonPage.cpp
-    ui/pages/horizon/HorizonPage.h
     ui/pages/instance/HorizonModsPage.cpp
     ui/pages/instance/HorizonModsPage.h
-    ui/pages/instance/HorizonBackendPage.cpp
-    ui/pages/instance/HorizonBackendPage.h
     ui/pages/modplatform/CustomPage.h
 
     ui/pages/modplatform/ResourcePage.cpp

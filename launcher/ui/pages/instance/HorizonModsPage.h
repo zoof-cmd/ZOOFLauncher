@@ -14,7 +14,7 @@
 #include "net/NetJob.h"
 #include "ui/pages/BasePage.h"
 
-class HorizonInstance;
+class MinecraftInstance;
 class QCheckBox;
 class QComboBox;
 class QLabel;
@@ -27,7 +27,7 @@ class HorizonModsPage : public QWidget, public BasePage {
     Q_OBJECT
 
 public:
-    explicit HorizonModsPage(HorizonInstance* inst, QWidget* parent = nullptr);
+    explicit HorizonModsPage(MinecraftInstance* inst, QWidget* parent = nullptr);
 
     QString displayName() const override { return tr("Horizon Mods"); }
     QIcon icon() const override { return QIcon::fromTheme("loadermods"); }
@@ -74,7 +74,7 @@ private:
     QStringList dependentModNames(const QString& modId) const;
     void showSummary(const Horizon::HorizonMod* mod);
 
-    HorizonInstance* m_inst;
+    MinecraftInstance* m_inst;
     Horizon::HorizonModIndex m_index;
     NetJob::Ptr m_job;
     QHash<QString, QString> m_installTargets;

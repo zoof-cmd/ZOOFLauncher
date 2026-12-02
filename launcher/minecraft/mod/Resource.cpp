@@ -7,7 +7,6 @@
 
 #include "FileSystem.h"
 #include "StringUtils.h"
-#include "horizon/HorizonInstance.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 
@@ -138,8 +137,6 @@ void Resource::updateIssues(const BaseInstance* inst)
     QString mcVersion;
     if (auto mcInst = dynamic_cast<const MinecraftInstance*>(inst)) {
         mcVersion = mcInst->getPackProfile()->getComponentVersion("net.minecraft");
-    } else if (dynamic_cast<const HorizonInstance*>(inst)) {
-        mcVersion = HorizonInstance::minecraftVersion();
     } else {
         return;
     }

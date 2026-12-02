@@ -18,7 +18,6 @@
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 
-#include "horizon/HorizonInstance.h"
 #include "modplatform/EnsureMetadataTask.h"
 #include "modplatform/flame/FlameCheckUpdate.h"
 #include "modplatform/modrinth/ModrinthCheckUpdate.h"
@@ -35,8 +34,6 @@ std::vector<Version> mcVersions(BaseInstance* inst)
 {
     if (auto* minecraft = dynamic_cast<MinecraftInstance*>(inst))
         return { minecraft->getPackProfile()->getComponent("net.minecraft")->getVersion() };
-    if (dynamic_cast<HorizonInstance*>(inst))
-        return { Version(HorizonInstance::minecraftVersion()) };
     return {};
 }
 }  // namespace

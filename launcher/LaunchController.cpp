@@ -72,21 +72,6 @@ void LaunchController::executeTask()
         return;
     }
 
-    // Horizon either plays with this launcher's account (the game is started directly and reads the session on
-    // stdin) or, with HorizonUsePrismAccounts off, goes through horizon-launcher's own Microsoft sign-in, which
-    // must never see this launcher's sessions.
-    if (m_instance->traits().contains("horizon") && APPLICATION->settings()->get("HorizonUsePrismAccounts").toBool()) {
-        login();
-        return;
-    }
-    if (m_instance->traits().contains("horizon")) {
-        m_actualLaunchMode = LaunchMode::Normal;
-        m_session = std::make_shared<AuthSession>();
-        m_session->launchMode = LaunchMode::Normal;
-        launchInstance();
-        return;
-    }
-
     if (!JavaCommon::checkJVMArgs(m_instance->settings()->get("JvmArgs").toString(), m_parentWidget)) {
         emitFailed(tr("Invalid Java arguments specified. Please fix this first."));
         return;

@@ -715,14 +715,20 @@ void PackProfile::installAgents(QStringList selectedFiles)
 
 bool PackProfile::installEmpty(const QString& uid, const QString& name)
 {
-    QString patchDir = FS::PathCombine(d->m_instance->instanceRoot(), "patches");
-    if (!FS::ensureFolderPathExists(patchDir)) {
-        return false;
-    }
     auto f = std::make_shared<VersionFile>();
     f->name = name;
     f->uid = uid;
     f->version = "1";
+    return installLocalComponent(f);
+}
+
+bool PackProfile::installLocalComponent(const std::shared_ptr<VersionFile>& f)
+{
+    QString patchDir = FS::PathCombine(d->m_instance->instanceRoot(), "patches");
+    if (!FS::ensureFolderPathExists(patchDir)) {
+        return false;
+    }
+    const QString uid = f->uid;
     QString patchFileName = FS::PathCombine(patchDir, uid + ".json");
     QFile file(patchFileName);
     if (!file.open(QFile::WriteOnly)) {

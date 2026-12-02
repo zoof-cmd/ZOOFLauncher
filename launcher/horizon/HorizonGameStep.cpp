@@ -6,14 +6,19 @@
 
 #include <utility>
 
-#include "FileSystem.h"
 #include "horizon/HorizonElyDiscovery.h"
 #include "horizon/HorizonGameLaunch.h"
-#include "horizon/HorizonInstance.h"
+#include "minecraft/MinecraftInstance.h"
+#include "settings/SettingsObject.h"
 
-HorizonGameStep::HorizonGameStep(LaunchTask* parent, HorizonInstance* instance, AuthSessionPtr session, MinecraftTarget::Ptr target)
+HorizonGameStep::HorizonGameStep(LaunchTask* parent,
+                                 MinecraftInstance* instance,
+                                 Horizon::LaunchContextPtr context,
+                                 AuthSessionPtr session,
+                                 MinecraftTarget::Ptr target)
     : HorizonProcessStep(parent, QString(), QStringList(), QProcessEnvironment(), instance->gameRoot(), tr("Horizon")),
       m_instance(instance),
+      m_context(std::move(context)),
       m_session(std::move(session)),
       m_target(std::move(target))
 {}
@@ -22,34 +27,20 @@ HorizonGameStep::~HorizonGameStep() = default;
 
 void HorizonGameStep::executeTask()
 {
-    const auto plan = Horizon::planGameLaunch(m_instance->backendRoot());
-    if (!plan.error.isEmpty()) {
-        emit logLine(plan.error, MessageLevel::Fatal);
-        emitFailed(plan.error);
-        return;
-    }
-
-    // The game refuses to start from inside horizon-launcher's data folder unless that launcher registered it, so it
-    // runs from a mirror of hard links next to the instance.
-    const QString runDir = FS::PathCombine(m_instance->instanceRoot(), "horizon-run", plan.versionTag);
-    QString mirrorError;
-    if (!Horizon::mirrorVersion(plan.versionDir, runDir, &mirrorError)) {
-        const QString error = tr("Could not set up Horizon %1 to run: %2").arg(plan.versionTag, mirrorError);
+    if (m_context->gameBuild.isEmpty() || m_context->resources.isEmpty()) {
+        const QString error = tr("No Horizon build was chosen for this launch.");
         emit logLine(error, MessageLevel::Fatal);
         emitFailed(error);
         return;
     }
 
-    auto env = m_instance->backendEnvironment(false);
-    // The game is not horizon-launcher's: no run records, leases or other accounts of it apply.
-    env.remove("HORIZON_LAUNCHER_HOME");
-    env.remove("HORIZON_LAUNCHER_NO_SELF_UPDATE");
-    env.remove("HORIZON_ACCOUNT_SESSIONS");
-    env.remove("HORIZON_SESSION_FILE");
-    env.remove("HORIZON_API_DISCOVERY");
-    env.remove("HORIZON_PLAYER_NAME");
-    // Renderer workarounds meant for a launcher's own window leave the game on CPU rendering (horizon-launcher strips
-    // them too).
+    auto env = m_instance->createLaunchEnvironment();
+    // Only this launcher's session applies: nothing from another Horizon launcher.
+    for (const auto* key : { "HORIZON_LAUNCHER_HOME", "HORIZON_ACCOUNT_SESSIONS", "HORIZON_SESSION_FILE", "HORIZON_API_DISCOVERY",
+                             "HORIZON_PLAYER_NAME", "HORIZON_HOME" }) {
+        env.remove(QString::fromLatin1(key));
+    }
+    // Renderer workarounds meant for a launcher's own window leave the game on CPU rendering.
     for (const auto* key : { "LIBGL_ALWAYS_SOFTWARE", "GALLIUM_DRIVER", "WEBKIT_DISABLE_DMABUF_RENDERER", "WEBKIT_DISABLE_COMPOSITING_MODE" }) {
         env.remove(QString::fromLatin1(key));
     }
@@ -57,7 +48,15 @@ void HorizonGameStep::executeTask()
         env.insert("PIPEWIRE_PROPS", R"({ application.name = "Horizon" media.role = "Game" })");
     }
 
-    QStringList args{ "--resources", plan.resources, "--game-dir", m_instance->gameRoot(), "--home", m_instance->gameRoot() };
+    const QString gameDir = m_instance->gameRoot();
+    QStringList args{ "--resources", m_context->resources, "--game-dir", gameDir, "--home", gameDir };
+    const auto settings = m_instance->settings();
+    if (settings->get("LaunchMaximized").toBool()) {
+        args << "--fullscreen";
+    } else {
+        args << "--width" << QString::number(settings->get("MinecraftWinWidth").toInt()) << "--height"
+             << QString::number(settings->get("MinecraftWinHeight").toInt());
+    }
     if (m_target) {
         if (!m_target->world.isEmpty()) {
             args << "--quickPlaySingleplayer" << m_target->world;
@@ -70,7 +69,7 @@ void HorizonGameStep::executeTask()
         }
     }
 
-    emit logLine(tr("Horizon version: %1").arg(plan.versionTag), MessageLevel::Launcher);
+    emit logLine(tr("Horizon build: %1").arg(m_context->buildTag), MessageLevel::Launcher);
 
     const auto& session = m_session;
     const bool offline = !session || session->launchMode != LaunchMode::Normal || session->access_token.isEmpty() ||
@@ -103,7 +102,7 @@ void HorizonGameStep::executeTask()
     }
 
     setEnvironment(env);
-    setCommand(QDir(runDir).filePath(Horizon::clientExecutableName()), args);
+    setCommand(QDir(m_context->gameBuild).filePath(Horizon::executableName("horizon-client")), args);
     HorizonProcessStep::executeTask();
 }
 

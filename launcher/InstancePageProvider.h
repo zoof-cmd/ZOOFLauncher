@@ -2,8 +2,7 @@
 #include <FileSystem.h>
 #include <ui/pages/instance/DataPackPage.h>
 #include "minecraft/MinecraftInstance.h"
-#include "horizon/HorizonInstance.h"
-#include "ui/pages/instance/HorizonBackendPage.h"
+#include "horizon/HorizonComponent.h"
 #include "ui/pages/instance/HorizonModsPage.h"
 #include "ui/pages/BasePage.h"
 #include "ui/pages/BasePageProvider.h"
@@ -31,18 +30,23 @@ class InstancePageProvider : protected QObject, public BasePageProvider {
     {
         QList<BasePage*> values;
         values.append(new LogPage(inst));
-        if (inst->traits().contains("horizon")) {
-            auto horizon = qobject_cast<HorizonInstance*>(inst);
-            values.append(new HorizonModsPage(horizon));
-            values.append(new HorizonBackendPage(horizon));
-            values.append(new ResourcePackPage(horizon, horizon->resourcePackList()));
-            values.append(new ShaderPackPage(horizon, horizon->shaderPackList()));
-            values.append(new NotesPage(inst));
-            values.append(new ScreenshotsPage(FS::PathCombine(inst->gameRoot(), "screenshots")));
+        MinecraftInstance* onesix = dynamic_cast<MinecraftInstance*>(inst);
+        if (Horizon::isHorizon(onesix)) {
+            // Horizon plays Minecraft 26.3's worlds, servers, resource packs and shaders; its mods are .hmod files and
+            // it has no coremods, nilmods, texture packs or global data packs.
+            values.append(new VersionPage(onesix));
+            values.append(ManagedPackPage::createPage(onesix));
+            values.append(new HorizonModsPage(onesix));
+            values.append(new ResourcePackPage(onesix, onesix->resourcePackList()));
+            values.append(new ShaderPackPage(onesix, onesix->shaderPackList()));
+            values.append(new NotesPage(onesix));
+            values.append(new WorldListPage(onesix, onesix->worldList()));
+            values.append(new ServersPage(onesix));
+            values.append(new ScreenshotsPage(FS::PathCombine(onesix->gameRoot(), "screenshots")));
+            values.append(new InstanceSettingsPage(onesix));
             values.append(new OtherLogsPage("logs", tr("Other Logs"), "Other-Logs", inst));
             return values;
         }
-        MinecraftInstance* onesix = dynamic_cast<MinecraftInstance*>(inst);
         values.append(new VersionPage(onesix));
         values.append(ManagedPackPage::createPage(onesix));
         auto modsPage = new ModFolderPage(onesix, onesix->loaderModList());

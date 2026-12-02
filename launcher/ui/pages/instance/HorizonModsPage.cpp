@@ -30,13 +30,14 @@
 #include "Application.h"
 #include "DesktopServices.h"
 #include "FileSystem.h"
-#include "horizon/HorizonInstance.h"
+#include "horizon/HorizonBuilds.h"
+#include "minecraft/MinecraftInstance.h"
 #include "horizon/HorizonModFiles.h"
 #include "horizon/HorizonModManifest.h"
 #include "net/ChecksumValidator.h"
 #include "settings/SettingsObject.h"
 
-HorizonModsPage::HorizonModsPage(HorizonInstance* inst, QWidget* parent) : QWidget(parent), m_inst(inst)
+HorizonModsPage::HorizonModsPage(MinecraftInstance* inst, QWidget* parent) : QWidget(parent), m_inst(inst)
 {
     auto* mainLayout = new QVBoxLayout(this);
     auto* filterLayout = new QHBoxLayout;
@@ -297,7 +298,7 @@ QString HorizonModsPage::installedText(const Horizon::HorizonMod& mod) const
 QString HorizonModsPage::otherBuildNote(const QString& target) const
 {
     const auto manifest = readManifestWithCache(target);
-    const QString installed = m_inst->installedHorizonCommit();
+    const QString installed = Horizon::installedCommit();
     if (!manifest || !manifest->isPinnedToOtherBuild(installed)) {
         return {};
     }

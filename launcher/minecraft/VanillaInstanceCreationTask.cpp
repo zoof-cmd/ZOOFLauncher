@@ -4,6 +4,7 @@
 
 #include "FileSystem.h"
 #include "minecraft/MinecraftInstance.h"
+#include "horizon/HorizonComponent.h"
 #include "minecraft/PackProfile.h"
 #include "settings/INISettingsObject.h"
 
@@ -26,8 +27,13 @@ std::unique_ptr<MinecraftInstance> VanillaCreationTask::createInstance()
     auto components = inst->getPackProfile();
     components->buildingFromScratch();
     components->setComponentVersion("net.minecraft", m_version->descriptor(), true);
-    if (m_using_loader)
+    if (m_using_loader && m_loader == Horizon::componentUid()) {
+        // Horizon has no version list: its local component follows the newest build.
+        if (!Horizon::installComponent(components))
+            qWarning() << "Could not add the Horizon component to" << name();
+    } else if (m_using_loader) {
         components->setComponentVersion(m_loader, m_loader_version->descriptor());
+    }
 
     inst->setName(name());
     inst->setIconKey(m_instIcon);

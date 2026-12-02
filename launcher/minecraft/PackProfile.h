@@ -134,6 +134,9 @@ class PackProfile : public QAbstractListModel {
 
     bool installEmpty(const QString& uid, const QString& name);
 
+    /// write a local component file (patches/<uid>.json) and add the component
+    bool installLocalComponent(const std::shared_ptr<VersionFile>& file);
+
     QString patchFilePathForUid(const QString& uid) const;
 
     /// if there is a save scheduled, do it now.

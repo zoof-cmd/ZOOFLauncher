@@ -102,6 +102,10 @@
 
 #ifdef Q_OS_LINUX
 #include "LibraryUtils.h"
+#include "horizon/HorizonBuildTask.h"
+#include "horizon/HorizonComponent.h"
+#include "horizon/HorizonGameStep.h"
+#include "horizon/HorizonPrepareStep.h"
 #endif
 
 #ifdef WITH_QTDBUS
@@ -1197,8 +1201,11 @@ LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, Minecraf
         process->appendStep(step);
     }
 
+    // Horizon plays a Rust program, not Minecraft's jar: none of the Java steps below apply to it.
+    const bool horizon = Horizon::isHorizon(this);
+
     // prepare Ely patch
-    if (session->wantsElyPatch) {
+    if (session->wantsElyPatch && !horizon) {
         process->appendStep(makeShared<TaskStepWrapper>(pptr, makeShared<ElyPatchTask>(this, runtimeContext(), mode)));
     }
 
@@ -1211,6 +1218,37 @@ LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, Minecraf
     } else {
         process->appendStep(makeShared<EnsureOfflineLibraries>(pptr, this));
     }
+
+    if (horizon) {
+        // Horizon's game build, its resources prepared from the Minecraft files above, then the game itself.
+        auto context = std::make_shared<Horizon::LaunchContext>();
+        process->appendStep(makeShared<TaskStepWrapper>(pptr, makeShared<HorizonBuildTask>(context, mode)));
+        process->appendStep(makeShared<HorizonPrepareStep>(pptr, this, context, mode));
+        process->appendStep(makeShared<HorizonGameStep>(pptr, this, context, session, targetToJoin));
+    } else {
+        appendJavaGameSteps(process.get(), session, targetToJoin);
+    }
+
+    // run post-exit command if that's needed
+    if (getPostExitCommand().size()) {
+        auto step = makeShared<PostLaunchCommand>(pptr);
+        step->setWorkingDirectory(gameRoot());
+        process->appendStep(step);
+    }
+    if (session) {
+        process->setCensorFilter(createCensorFilterFromSession(session));
+    }
+    if (m_settings->get("QuitAfterGameStop").toBool()) {
+        process->appendStep(makeShared<QuitAfterGameStop>(pptr));
+    }
+    m_launchProcess = std::move(process);
+    emit launchTaskChanged(m_launchProcess.get());
+    return m_launchProcess.get();
+}
+
+void MinecraftInstance::appendJavaGameSteps(LaunchTask* process, AuthSessionPtr session, MinecraftTarget::Ptr targetToJoin)
+{
+    auto pptr = process;
 
     // if there are any jar mods
     {
@@ -1250,22 +1288,6 @@ LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, Minecraf
         step->setTargetToJoin(targetToJoin);
         process->appendStep(step);
     }
-
-    // run post-exit command if that's needed
-    if (getPostExitCommand().size()) {
-        auto step = makeShared<PostLaunchCommand>(pptr);
-        step->setWorkingDirectory(gameRoot());
-        process->appendStep(step);
-    }
-    if (session) {
-        process->setCensorFilter(createCensorFilterFromSession(session));
-    }
-    if (m_settings->get("QuitAfterGameStop").toBool()) {
-        process->appendStep(makeShared<QuitAfterGameStop>(pptr));
-    }
-    m_launchProcess = std::move(process);
-    emit launchTaskChanged(m_launchProcess.get());
-    return m_launchProcess.get();
 }
 
 JavaVersion MinecraftInstance::getJavaVersion()

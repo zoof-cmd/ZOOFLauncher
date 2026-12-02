@@ -73,9 +73,6 @@ ecm_add_test(horizon/HorizonModFilesTest.cpp LINK_LIBRARIES Launcher_logic Qt${Q
 ecm_add_test(horizon/HorizonModIndex_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
     TEST_NAME HorizonModIndexExtra)
 
-ecm_add_test(horizon/HorizonRuntimeInstallTaskTest.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
-    TEST_NAME HorizonRuntimeInstallTask)
-
 ecm_add_test(horizon/HorizonModManifestTest.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
     TEST_NAME HorizonModManifest)
 
