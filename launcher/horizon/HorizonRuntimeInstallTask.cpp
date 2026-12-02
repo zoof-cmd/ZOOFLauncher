@@ -155,14 +155,13 @@ void HorizonRuntimeInstallTask::executeTask()
 #if !defined(Q_OS_LINUX)
     emitFailed(tr("The Horizon offline runtime installer supports only Linux x86_64. On Windows, install Horizon Launcher with "
                   "its official setup (it is found automatically) or set its path in Settings > Horizon, then use Install online."));
-    return;
 #else
+    // No early return before this point on Windows: MSVC treats the code after it as unreachable (C4702, an error here).
     if (QSysInfo::currentCpuArchitecture() != QLatin1String("x86_64")) {
         emitFailed(tr("The Horizon offline runtime installer supports only Linux x86_64 (current CPU architecture: %1).")
                        .arg(QSysInfo::currentCpuArchitecture()));
         return;
     }
-#endif
 
     if (m_backendRoot.trimmed().isEmpty()) {
         emitFailed(tr("The Horizon backend root directory is empty."));
@@ -174,6 +173,7 @@ void HorizonRuntimeInstallTask::executeTask()
     setStatus(tr("Installing the Horizon runtime..."));
     m_future = QtConcurrent::run([this] { return install(); });
     m_watcher.setFuture(m_future);
+#endif
 }
 
 HorizonRuntimeInstallTask::WorkResult HorizonRuntimeInstallTask::install()

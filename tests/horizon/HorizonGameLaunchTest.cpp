@@ -76,21 +76,17 @@ bool dirExists(const QString& path)
     return QDir(path).exists();
 }
 
+#ifdef Q_OS_UNIX
 bool inodesEqual(const QString& path1, const QString& path2)
 {
-#ifdef Q_OS_UNIX
     struct stat st1, st2;
     if (::stat(path1.toUtf8().constData(), &st1) != 0)
         return false;
     if (::stat(path2.toUtf8().constData(), &st2) != 0)
         return false;
     return st1.st_ino == st2.st_ino && st1.st_dev == st2.st_dev;
-#else
-    Q_UNUSED(path1);
-    Q_UNUSED(path2);
-    return false;
-#endif
 }
+#endif
 
 void createInstalledVersion(const QString& backendRoot, const QString& versionTag, bool withInstalled = true)
 {
