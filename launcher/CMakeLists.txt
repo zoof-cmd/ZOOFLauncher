@@ -368,6 +368,8 @@ set(MINECRAFT_SOURCES
     minecraft/mod/ModDetails.h
     minecraft/mod/ModFolderModel.h
     minecraft/mod/ModFolderModel.cpp
+    minecraft/mod/HorizonModFolderModel.h
+    minecraft/mod/HorizonModFolderModel.cpp
     minecraft/mod/Resource.h
     minecraft/mod/Resource.cpp
     minecraft/mod/ResourceFolderModel.h
@@ -1001,8 +1003,8 @@ SET(LAUNCHER_SOURCES
 
     # GUI - platform pages
     ui/pages/modplatform/CustomPage.cpp
-    ui/pages/instance/HorizonModsPage.cpp
-    ui/pages/instance/HorizonModsPage.h
+    ui/pages/instance/HorizonModFolderPage.cpp
+    ui/pages/instance/HorizonModFolderPage.h
     ui/pages/modplatform/CustomPage.h
 
     ui/pages/modplatform/ResourcePage.cpp

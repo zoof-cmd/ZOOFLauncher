@@ -121,8 +121,25 @@ std::optional<HorizonModManifest> parseHorizonModManifest(const QByteArray& toml
         manifest.version = QString::fromStdString(versionDatum->get());
     }
 
+    if (auto description = tomlData["description"].as_string(); description) {
+        manifest.description = QString::fromStdString(description->get());
+    }
+    if (auto authors = tomlData["authors"].as_array(); authors) {
+        for (const auto& author : *authors) {
+            if (auto text = author.as_string(); text)
+                manifest.authors.append(QString::fromStdString(text->get()));
+        }
+    }
+    if (auto icon = tomlData["icon"].as_string(); icon) {
+        manifest.icon = QString::fromStdString(icon->get()).trimmed();
+    }
+    if (auto source = tomlData["source"].as_string(); source) {
+        manifest.homepage = QString::fromStdString(source->get()).trimmed();
+    }
+
     // [native]
     if (auto native = tomlData["native"].as_table(); native) {
+        manifest.isNative = true;
         manifest.nativeHorizonCommit = tomlValueToString(std::as_const(*native)["horizon"], "").trimmed().toLower();
         manifest.nativeMixins = tomlValueToString(std::as_const(*native)["mixins"], "").trimmed();
     }

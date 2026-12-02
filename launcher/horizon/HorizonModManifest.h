@@ -39,6 +39,11 @@ struct HorizonModManifest {
     QString nativeHorizonCommit;
     //! `[native] mixins`: set when the native mod patches the game's own code, so it runs only on that exact build.
     QString nativeMixins;
+    QString description;
+    QStringList authors;
+    QString icon;  //!< path of a PNG inside the .hmod, or empty
+    QString homepage;  //!< `source`: where the mod comes from, or empty
+    bool isNative = false;  //!< has a [native] section: Rust source compiled on launch
 
     //! A native mod with mixins works only on the Horizon build it was made for. True when that build is known
     //! and does not match \p installedCommit (a full or abbreviated hex revision).

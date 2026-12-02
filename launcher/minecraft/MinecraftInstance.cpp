@@ -102,6 +102,7 @@
 #include "horizon/HorizonComponent.h"
 #include "horizon/HorizonGameStep.h"
 #include "horizon/HorizonPrepareStep.h"
+#include "minecraft/mod/HorizonModFolderModel.h"
 #include "java/JavaPerformance.h"
 
 #ifdef Q_OS_LINUX
@@ -1302,6 +1303,20 @@ ModFolderModel* MinecraftInstance::loaderModList()
         m_loader_mod_list.reset(new ModFolderModel(modsRoot(), this, is_indexed, true));
     }
     return m_loader_mod_list.get();
+}
+
+HorizonModFolderModel* MinecraftInstance::horizonModList()
+{
+    if (!m_horizon_mod_list)
+        m_horizon_mod_list.reset(new HorizonModFolderModel(FS::PathCombine(gameRoot(), HorizonModFolderModel::folderFor(false)), this));
+    return m_horizon_mod_list.get();
+}
+
+HorizonModFolderModel* MinecraftInstance::horizonNativeModList()
+{
+    if (!m_horizon_native_mod_list)
+        m_horizon_native_mod_list.reset(new HorizonModFolderModel(FS::PathCombine(gameRoot(), HorizonModFolderModel::folderFor(true)), this));
+    return m_horizon_native_mod_list.get();
 }
 
 ModFolderModel* MinecraftInstance::coreModList()

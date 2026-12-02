@@ -293,7 +293,8 @@ bool Resource::isMoreThanOneHardLink() const
 auto Resource::getOriginalFileName() const -> QString
 {
     auto fileName = m_file_info.fileName();
-    if (!m_enabled)
+    // Disabled loader mods end in .disabled; Horizon mods are turned off elsewhere and keep their name.
+    if (!m_enabled && fileName.endsWith(".disabled"))
         fileName.chop(9);
     return fileName;
 }

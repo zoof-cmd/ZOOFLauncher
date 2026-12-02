@@ -44,6 +44,7 @@
 #include "minecraft/mod/Mod.h"
 
 class ModFolderModel;
+class HorizonModFolderModel;
 class ResourceFolderModel;
 class ResourcePackFolderModel;
 class ShaderPackFolderModel;
@@ -113,6 +114,9 @@ class MinecraftInstance : public BaseInstance {
 
     //////  Mod Lists  //////
     ModFolderModel* loaderModList();
+    //! Horizon mods: horizon-mods/ (content and WebAssembly) and horizon-native-mods/ in the game folder.
+    HorizonModFolderModel* horizonModList();
+    HorizonModFolderModel* horizonNativeModList();
     ModFolderModel* coreModList();
     ModFolderModel* nilModList();
     ResourcePackFolderModel* resourcePackList();
@@ -170,6 +174,8 @@ class MinecraftInstance : public BaseInstance {
    protected:  // data
     std::unique_ptr<PackProfile> m_components;
     std::unique_ptr<ModFolderModel> m_loader_mod_list;
+    std::unique_ptr<HorizonModFolderModel> m_horizon_mod_list;
+    std::unique_ptr<HorizonModFolderModel> m_horizon_native_mod_list;
     std::unique_ptr<ModFolderModel> m_core_mod_list;
     std::unique_ptr<ModFolderModel> m_nil_mod_list;
     std::unique_ptr<ResourcePackFolderModel> m_resource_pack_list;

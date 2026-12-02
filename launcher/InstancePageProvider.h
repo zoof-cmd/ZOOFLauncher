@@ -3,7 +3,8 @@
 #include <ui/pages/instance/DataPackPage.h>
 #include "minecraft/MinecraftInstance.h"
 #include "horizon/HorizonComponent.h"
-#include "ui/pages/instance/HorizonModsPage.h"
+#include "minecraft/mod/HorizonModFolderModel.h"
+#include "ui/pages/instance/HorizonModFolderPage.h"
 #include "ui/pages/BasePage.h"
 #include "ui/pages/BasePageProvider.h"
 #include "ui/pages/instance/InstanceSettingsPage.h"
@@ -36,7 +37,8 @@ class InstancePageProvider : protected QObject, public BasePageProvider {
             // it has no coremods, nilmods, texture packs or global data packs.
             values.append(new VersionPage(onesix));
             values.append(ManagedPackPage::createPage(onesix));
-            values.append(new HorizonModsPage(onesix));
+            values.append(new HorizonModFolderPage(onesix, onesix->horizonModList(), false));
+            values.append(new HorizonModFolderPage(onesix, onesix->horizonNativeModList(), true));
             values.append(new ResourcePackPage(onesix, onesix->resourcePackList()));
             values.append(new ShaderPackPage(onesix, onesix->shaderPackList()));
             values.append(new NotesPage(onesix));

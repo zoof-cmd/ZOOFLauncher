@@ -151,7 +151,7 @@ class Resource : public QObject {
      *
      *  Returns whether a change was applied to the Resource's properties.
      */
-    bool enable(EnableAction action);
+    virtual bool enable(EnableAction action);
 
     auto shouldResolve() const -> bool { return !m_is_resolving && !m_is_resolved; }
     auto isResolving() const -> bool { return m_is_resolving; }
