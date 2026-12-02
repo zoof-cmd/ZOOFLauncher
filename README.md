@@ -10,12 +10,12 @@
 
 - Обычные инстансы Minecraft: Java Edition, Fabric, Forge, NeoForge, Quilt, моды с Modrinth и CurseForge.
 - Аккаунты Microsoft, Ely.by (вход через OAuth2 на сайте Ely.by, скины на любых серверах) и офлайн.
-- Инстансы **Horizon**:
-  - установка и обновление Horizon и его бэкенда `horizon-launcher` прямо из лаунчера;
+- **Horizon** как загрузчик Minecraft 26.3 («Новый инстанс» → «Свой» → 26.3 → Horizon):
+  - обычный инстанс без отдельного лаунчера: сборка игры скачивается и готовится сама при запуске;
   - запуск с аккаунтом, выбранным в лаунчере (Microsoft, Ely.by или офлайн);
-  - моды из каталога [`horizon-mirror`](https://horizon-mirror.nikitagrimm.de/mods/index.json),
-    ресурспаки и шейдеры;
-  - сборка нативных модов под установленную версию Horizon.
+  - моды, ресурспаки и шейдеры из каталога
+    [`horizon-mirror`](https://horizon-mirror.nikitagrimm.de/mods/index.json) в стандартном окне загрузки;
+  - сборки Horizon публикуются в [zoof-cmd/horizon](https://github.com/zoof-cmd/horizon/releases).
 
 Подробности — в [docs/HORIZON.md](docs/HORIZON.md).
 
