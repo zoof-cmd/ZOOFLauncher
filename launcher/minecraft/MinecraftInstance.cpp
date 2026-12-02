@@ -98,14 +98,14 @@
 #include <QStandardPaths>
 #include <QWindow>
 
-#include "java/JavaPerformance.h"
-
-#ifdef Q_OS_LINUX
-#include "LibraryUtils.h"
 #include "horizon/HorizonBuildTask.h"
 #include "horizon/HorizonComponent.h"
 #include "horizon/HorizonGameStep.h"
 #include "horizon/HorizonPrepareStep.h"
+#include "java/JavaPerformance.h"
+
+#ifdef Q_OS_LINUX
+#include "LibraryUtils.h"
 #endif
 
 #ifdef WITH_QTDBUS
