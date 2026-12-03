@@ -22,7 +22,12 @@ uid `rs.horizon`, требует `net.minecraft` = 26.3, трейт `horizon`). 
 
 ## Запуск
 
-Сначала обычные шаги Prism: метаданные, Java, библиотеки и ассеты Minecraft 26.3, аккаунт. Затем:
+Сначала обычные шаги Prism: метаданные, библиотеки и ассеты Minecraft 26.3, аккаунт. Java для Horizon — дело лаунчера:
+вместо Java-шагов Prism работает `AutoInstallJava` в режиме Horizon — без оглядки на настройки Java он находит или
+скачивает свою Java той версии, что нужна Minecraft 26.3 (`<data>/java/…`), кладёт её в контекст запуска
+(`LaunchContext::javaHome`), ничего не пишет в настройки инстанса и в лог. В настройках Horizon-инстанса нет
+вкладки Java и групп, которые читает только Java-игра (Ely.by-патч, нативные библиотеки LWJGL, legacy, загрузчики модов).
+Затем:
 
 1. **HorizonBuildTask** — выбирает релиз канала `HorizonChannel` (см. «Сборки Horizon») среди последних 50 релизов репозитория из настройки `HorizonBuildsRepo`
    (по умолчанию `zoof-cmd/horizon`), скачивает архив своей платформы (`horizon-linux-x86_64.tar.gz` или
@@ -33,8 +38,10 @@ uid `rs.horizon`, требует `net.minecraft` = 26.3, трейт `horizon`). 
 2. **HorizonPrepareStep** — `horizon-prepare --check --output <data>/horizon/resources/<tag>`; если ресурсы не
    готовы, один раз скачивает серверный jar Mojang (`<data>/horizon/server/26.3/server.jar`, пины из
    `research-lock.json` сборки) и запускает `horizon-prepare --prepare --server-jar <jar> --prism-dir <инстанс>
-   --output <ресурсы> --complete --progress json` (с `--java-home` Java инстанса, если она задана). Ресурсы общие для
+   --output <ресурсы> --complete --progress json` (с `--java-home` той Java, если она нашлась). Ресурсы общие для
    всех инстансов одной сборки.
+   Если в кэше меты лаунчера нет `meta/net.minecraft/26.3.json` (из него `horizon-prepare` читает описание версии),
+   шаг сначала заново качает его через индекс метаданных.
 3. **HorizonNativeBuildStep** — если в инстансе включены нативные моды, собирает их в отдельную сборку игры
    (`horizon-native-build`, см. «Нативные моды»); играет она, а не обычная. Без включённых нативных модов шаг
    сразу завершается.

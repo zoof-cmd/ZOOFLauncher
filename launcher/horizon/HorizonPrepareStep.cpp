@@ -11,6 +11,7 @@
 
 #include "Application.h"
 #include "FileSystem.h"
+#include "meta/Index.h"
 #include "minecraft/MinecraftInstance.h"
 #include "net/ChecksumValidator.h"
 #include "net/Download.h"
@@ -116,7 +117,32 @@ void HorizonPrepareStep::checkFinished(int exitCode, QProcess::ExitStatus status
         return;
     }
     emit logLine(tr("Horizon's resources need preparing. The first time takes a few minutes."), MessageLevel::Launcher);
-    ensureServerJar();
+    ensureMinecraftMeta();
+}
+
+void HorizonPrepareStep::ensureMinecraftMeta()
+{
+    // horizon-prepare reads Minecraft's version JSON where this launcher keeps it (meta/net.minecraft/<version>.json, with
+    // --prism-dir). A metadata download that failed, say while the launcher still asked a server that is down, leaves it
+    // missing even though the instance resolved: fetch it again first.
+    const QString file = QDir("meta").absoluteFilePath(QStringLiteral("net.minecraft/%1.json").arg(m_minecraftVersion));
+    if (QFileInfo(file).isFile() || m_mode == Net::Mode::Offline) {
+        ensureServerJar();
+        return;
+    }
+    emit logLine(tr("Downloading Minecraft %1's metadata").arg(m_minecraftVersion), MessageLevel::Launcher);
+    m_download = APPLICATION->metadataIndex()->loadVersion("net.minecraft", m_minecraftVersion, Net::Mode::Online, true);
+    connect(m_download.get(), &Task::failed, this,
+            [this](const QString& reason) { fail(tr("Could not download Minecraft %1's metadata: %2").arg(m_minecraftVersion, reason)); });
+    connect(m_download.get(), &Task::succeeded, this, [this, file] {
+        if (!QFileInfo(file).isFile()) {
+            fail(tr("Minecraft %1's metadata was downloaded but not saved to %2.").arg(m_minecraftVersion, file));
+            return;
+        }
+        ensureServerJar();
+    });
+    if (!m_download->isRunning())
+        m_download->start();
 }
 
 void HorizonPrepareStep::ensureServerJar()
@@ -172,13 +198,10 @@ void HorizonPrepareStep::runPrepare()
     m_download.reset();
     QStringList args{ "--prepare",  "--server-jar", Horizon::serverJarPath(m_minecraftVersion),
                       "--prism-dir", m_instance->instanceRoot(), "--output", m_context->resources, "--complete", "--progress", "json" };
-    // The instance's Java (set up by the Java steps before this one); horizon-prepare wants its home folder.
-    const QString java = FS::ResolveExecutable(m_instance->settings()->get("JavaPath").toString());
-    if (!java.isEmpty()) {
-        const QDir bin = QFileInfo(java).absoluteDir();
-        if (bin.dirName() == QLatin1String("bin"))
-            args << "--java-home" << QFileInfo(bin.absolutePath()).absolutePath();
-    }
+    // The launcher's own Java of Minecraft's version (AutoInstallJava, Horizon mode); without one, horizon-prepare looks
+    // for Java itself. The instance's Java settings don't apply to Horizon.
+    if (!m_context->javaHome.isEmpty())
+        args << "--java-home" << m_context->javaHome;
 
     setStatus(tr("Preparing Horizon's resources..."));
     m_stdoutBuffer.clear();

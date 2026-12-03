@@ -32,6 +32,7 @@ class HorizonPrepareStep : public LaunchStep {
    private:
     void runCheck();
     void checkFinished(int exitCode, QProcess::ExitStatus status);
+    void ensureMinecraftMeta();
     void ensureServerJar();
     void runPrepare();
     void prepareOutput();

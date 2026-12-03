@@ -1188,8 +1188,15 @@ LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, Minecraf
         process->appendStep(makeShared<TaskStepWrapper>(pptr, makeShared<MinecraftLoadAndCheck>(this, mode)));
     }
 
+    // Horizon plays a Rust program, not Minecraft's jar: none of the Java steps below apply to it, and its Java is the
+    // launcher's business alone (preparing its resources runs Minecraft once), whatever the Java settings say.
+    const bool horizon = Horizon::isHorizon(this);
+    auto horizonContext = horizon ? std::make_shared<Horizon::LaunchContext>() : nullptr;
+
     // check java
-    {
+    if (horizon) {
+        process->appendStep(makeShared<AutoInstallJava>(pptr, horizonContext));
+    } else {
         process->appendStep(makeShared<AutoInstallJava>(pptr));
         process->appendStep(makeShared<CheckJava>(pptr));
         // verify that minimum Java requirements are met
@@ -1203,8 +1210,6 @@ LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, Minecraf
         process->appendStep(step);
     }
 
-    // Horizon plays a Rust program, not Minecraft's jar: none of the Java steps below apply to it.
-    const bool horizon = Horizon::isHorizon(this);
 
     // prepare Ely patch
     if (session->wantsElyPatch && !horizon) {
@@ -1223,7 +1228,7 @@ LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, Minecraf
 
     if (horizon) {
         // Horizon's game build, its resources prepared from the Minecraft files above, its native mods built, then the game.
-        auto context = std::make_shared<Horizon::LaunchContext>();
+        auto context = horizonContext;
         process->appendStep(makeShared<TaskStepWrapper>(pptr, makeShared<HorizonBuildTask>(context, mode, Horizon::pinnedBuild(this), id())));
         process->appendStep(makeShared<HorizonPrepareStep>(pptr, this, context, mode));
         process->appendStep(makeShared<HorizonNativeBuildStep>(pptr, this, context, mode));

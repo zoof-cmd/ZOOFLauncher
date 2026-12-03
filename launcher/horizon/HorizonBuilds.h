@@ -96,6 +96,7 @@ struct LaunchContext {
     QString buildTag;   //!< set by the build step
     QString gameBuild;  //!< folder whose horizon-client runs: the build itself, or its native-mods build
     QString resources;  //!< prepared resources folder
+    QString javaHome;   //!< the Java preparing runs with (the launcher's own, of Minecraft's version), or empty
 };
 using LaunchContextPtr = std::shared_ptr<LaunchContext>;
 

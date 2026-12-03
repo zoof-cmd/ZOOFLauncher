@@ -43,6 +43,7 @@
 #include "Application.h"
 #include "BuildConfig.h"
 #include "Json.h"
+#include "horizon/HorizonComponent.h"
 #include "minecraft/PackProfile.h"
 #include "minecraft/WorldList.h"
 #include "minecraft/auth/AccountList.h"
@@ -62,8 +63,17 @@ MinecraftSettingsWidget::MinecraftSettingsWidget(MinecraftInstance* instance, QW
         m_ui->globalDataPacksGroupBox->hide();
         m_ui->loaderGroup->hide();
     } else {
-        m_javaSettings = new JavaSettingsWidget(m_instance, this);
-        m_ui->javaScrollArea->setWidget(m_javaSettings);
+        if (Horizon::isHorizon(m_instance)) {
+            // Horizon's game is no Java program and its Java is the launcher's own business: no Java page, and none of the
+            // settings only the Java game reads (its Java-agent Ely.by patch, LWJGL's libraries, legacy fixes, Java mod
+            // loaders).
+            m_ui->settingsTabs->removeTab(m_ui->settingsTabs->indexOf(m_ui->javaPage));
+            for (auto* box : { m_ui->elyGroupBox, m_ui->nativeWorkaroundsGroupBox, m_ui->legacySettingsGroupBox, m_ui->loaderGroup })
+                box->hide();
+        } else {
+            m_javaSettings = new JavaSettingsWidget(m_instance, this);
+            m_ui->javaScrollArea->setWidget(m_javaSettings);
+        }
 
         m_ui->showGameTime->setText(tr("Show time &playing this instance"));
         m_ui->recordGameTime->setText(tr("&Record time playing this instance"));

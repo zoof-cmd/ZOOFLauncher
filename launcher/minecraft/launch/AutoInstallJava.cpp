@@ -59,16 +59,27 @@
 AutoInstallJava::AutoInstallJava(LaunchTask* parent)
     : LaunchStep(parent), m_instance(m_parent->instanceAs<MinecraftInstance>()), m_supported_arch(SysInfo::getSupportedJavaArchitecture()) {};
 
+AutoInstallJava::AutoInstallJava(LaunchTask* parent, Horizon::LaunchContextPtr horizon) : AutoInstallJava(parent)
+{
+    m_horizon = std::move(horizon);
+}
+
+void AutoInstallJava::note(const QString& text, MessageLevel level)
+{
+    if (!m_horizon)
+        emit logLine(text, level);
+}
+
 void AutoInstallJava::executeTask()
 {
     auto settings = m_instance->settings();
-    if (!APPLICATION->settings()->get("AutomaticJavaSwitch").toBool() ||
-        (settings->get("OverrideJavaLocation").toBool() && QFileInfo::exists(settings->get("JavaPath").toString()))) {
+    if (!m_horizon && (!APPLICATION->settings()->get("AutomaticJavaSwitch").toBool() ||
+                       (settings->get("OverrideJavaLocation").toBool() && QFileInfo::exists(settings->get("JavaPath").toString())))) {
         emitSucceeded();
         return;
     }
     auto packProfile = m_instance->getPackProfile();
-    if (!APPLICATION->settings()->get("AutomaticJavaDownload").toBool()) {
+    if (!m_horizon && !APPLICATION->settings()->get("AutomaticJavaDownload").toBool()) {
         auto javas = APPLICATION->javalist();
         m_current_task = javas->getLoadTask();
         connect(m_current_task.get(), &Task::finished, this, [this, javas, packProfile] {
@@ -76,13 +87,13 @@ void AutoInstallJava::executeTask()
                 auto java = std::dynamic_pointer_cast<JavaInstall>(javas->at(i));
                 if (java && packProfile->getProfile()->getCompatibleJavaMajors().contains(java->id.major())) {
                     if (!java->is_64bit) {
-                        emit logLine(tr("The automatic Java mechanism detected a 32-bit installation of Java."), MessageLevel::Launcher);
+                        note(tr("The automatic Java mechanism detected a 32-bit installation of Java."), MessageLevel::Launcher);
                     }
                     setJavaPath(java->path);
                     return;
                 }
             }
-            emit logLine(tr("No compatible Java version was found. Using the default one."), MessageLevel::Warning);
+            note(tr("No compatible Java version was found. Using the default one."), MessageLevel::Warning);
             emitSucceeded();
         });
         connect(m_current_task.get(), &Task::progress, this, &AutoInstallJava::setProgress);
@@ -93,7 +104,7 @@ void AutoInstallJava::executeTask()
         return;
     }
     if (m_supported_arch.isEmpty()) {
-        emit logLine(tr("Your system (%1-%2) is not compatible with automatic Java installation. Using the default Java path.")
+        note(tr("Your system (%1-%2) is not compatible with automatic Java installation. Using the default Java path.")
                          .arg(SysInfo::currentSystem(), SysInfo::useQTForArch()),
                      MessageLevel::Warning);
         emitSucceeded();
@@ -101,7 +112,7 @@ void AutoInstallJava::executeTask()
     }
     auto wantedJavaName = packProfile->getProfile()->getCompatibleJavaName();
     if (wantedJavaName.isEmpty()) {
-        emit logLine(tr("Your meta information is out of date or doesn't have the information necessary to determine what installation of "
+        note(tr("Your meta information is out of date or doesn't have the information necessary to determine what installation of "
                         "Java should be used. "
                         "Using the default Java path."),
                      MessageLevel::Warning);
@@ -118,7 +129,13 @@ void AutoInstallJava::executeTask()
     auto versionList = APPLICATION->metadataIndex()->get("net.minecraft.java");
     m_current_task = versionList->getLoadTask();
     connect(m_current_task.get(), &Task::succeeded, this, &AutoInstallJava::tryNextMajorJava);
-    connect(m_current_task.get(), &Task::failed, this, &AutoInstallJava::emitFailed);
+    connect(m_current_task.get(), &Task::failed, this, [this](const QString& reason) {
+        // Horizon then prepares with whatever Java it finds itself.
+        if (m_horizon)
+            emitSucceeded();
+        else
+            emitFailed(reason);
+    });
     connect(m_current_task.get(), &Task::progress, this, &AutoInstallJava::setProgress);
     connect(m_current_task.get(), &Task::stepProgress, this, &AutoInstallJava::propagateStepProgress);
     connect(m_current_task.get(), &Task::status, this, &AutoInstallJava::setStatus);
@@ -131,11 +148,17 @@ void AutoInstallJava::executeTask()
 
 void AutoInstallJava::setJavaPath(QString path)
 {
+    if (m_horizon) {
+        // <home>/bin/java: preparing wants the home.
+        m_horizon->javaHome = QFileInfo(QFileInfo(path).absolutePath()).absolutePath();
+        emitSucceeded();
+        return;
+    }
     auto settings = m_instance->settings();
     settings->set("OverrideJavaLocation", true);
     settings->set("JavaPath", path);
     settings->set("AutomaticJava", true);
-    emit logLine(tr("Compatible Java found at: %1.").arg(path), MessageLevel::Launcher);
+    note(tr("Compatible Java found at: %1.").arg(path), MessageLevel::Launcher);
     emitSucceeded();
 }
 
@@ -152,7 +175,7 @@ void AutoInstallJava::setJavaPathFromPartial()
     if (QFileInfo::exists(finalPath)) {
         setJavaPath(finalPath);
     } else {
-        emit logLine(tr("No compatible Java version was found (the binary file does not exist). Using the default one."),
+        note(tr("No compatible Java version was found (the binary file does not exist). Using the default one."),
                      MessageLevel::Warning);
         emitSucceeded();
     }
@@ -186,6 +209,11 @@ void AutoInstallJava::downloadJava(Meta::Version::Ptr version, QString javaName)
             m_current_task = seq;
 #endif
             connect(m_current_task.get(), &Task::failed, this, [this, deletePath](QString reason) {
+                // Horizon tries the next Java instead (tryNextMajorJava, below).
+                if (m_horizon) {
+                    deletePath();
+                    return;
+                }
                 deletePath();
                 emitFailed(reason);
             });
@@ -212,10 +240,10 @@ void AutoInstallJava::tryNextMajorJava()
     auto wantedJavaName = packProfile->getProfile()->getCompatibleJavaName();
     auto majorJavaVersions = packProfile->getProfile()->getCompatibleJavaMajors();
     if (m_majorJavaVersionIndex >= majorJavaVersions.length()) {
-        emit logLine(
+        note(
             tr("No versions of Java were found for your operating system: %1-%2").arg(SysInfo::currentSystem(), SysInfo::useQTForArch()),
             MessageLevel::Warning);
-        emit logLine(tr("No compatible version of Java was found. Using the default one."), MessageLevel::Warning);
+        note(tr("No compatible version of Java was found. Using the default one."), MessageLevel::Warning);
         emitSucceeded();
         return;
     }

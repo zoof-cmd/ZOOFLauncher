@@ -39,6 +39,7 @@
 #include <launch/LaunchTask.h>
 #include "meta/Version.h"
 #include "minecraft/MinecraftInstance.h"
+#include "horizon/HorizonBuilds.h"
 #include "tasks/Task.h"
 
 class AutoInstallJava : public LaunchStep {
@@ -46,6 +47,9 @@ class AutoInstallJava : public LaunchStep {
 
    public:
     explicit AutoInstallJava(LaunchTask* parent);
+    //! For Horizon, whose game is no Java program: Minecraft's Java is fetched for preparing its resources whatever the
+    //! Java settings say, put in `horizon->javaHome`, and neither saved in the instance's settings nor logged.
+    AutoInstallJava(LaunchTask* parent, Horizon::LaunchContextPtr horizon);
     ~AutoInstallJava() override = default;
 
     void executeTask() override;
@@ -64,4 +68,7 @@ class AutoInstallJava : public LaunchStep {
 
     qsizetype m_majorJavaVersionIndex = 0;
     const QString m_supported_arch;
+    Horizon::LaunchContextPtr m_horizon;
+    //! Logs `text`, except for Horizon.
+    void note(const QString& text, MessageLevel level);
 };
