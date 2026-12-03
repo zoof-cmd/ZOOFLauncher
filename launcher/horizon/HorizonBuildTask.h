@@ -25,7 +25,8 @@ class HorizonBuildTask : public Task {
     Q_OBJECT
    public:
     //! `pinned`: the release tag the instance is set to, or empty to follow the channel (HorizonChannel).
-    HorizonBuildTask(Horizon::LaunchContextPtr context, Net::Mode mode, QString pinned = {});
+    //! `instanceId`: the launching instance, which old builds are deleted around (Horizon::pruneUnusedBuilds).
+    HorizonBuildTask(Horizon::LaunchContextPtr context, Net::Mode mode, QString pinned = {}, QString instanceId = {});
     ~HorizonBuildTask() override;
 
     bool canAbort() const override { return true; }
@@ -42,10 +43,12 @@ class HorizonBuildTask : public Task {
     void useInstalled(const QString& reason);
     void finishWith(const QString& tag);
     void fail(const QString& reason);
+    void cleanup();
 
     Horizon::LaunchContextPtr m_context;
     Net::Mode m_mode;
     QString m_pinned;
+    QString m_instanceId;
     shared_qobject_ptr<NetJob> m_job;
     Task::Ptr m_extract;
     QByteArray* m_releaseJson = nullptr;  // owned by the download in m_job

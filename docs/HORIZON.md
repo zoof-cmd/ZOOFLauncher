@@ -32,8 +32,9 @@ uid `rs.horizon`, требует `net.minecraft` = 26.3, трейт `horizon`). 
    запуск падает, а не играет другую.
 2. **HorizonPrepareStep** — `horizon-prepare --check --output <data>/horizon/resources/<tag>`; если ресурсы не
    готовы, один раз скачивает серверный jar Mojang (`<data>/horizon/server/26.3/server.jar`, пины из
-   `research-lock.json` сборки) и запускает `horizon-prepare --prepare --prism-dir <инстанс> --complete
-   --progress json` с Java инстанса. Ресурсы общие для всех инстансов одной сборки.
+   `research-lock.json` сборки) и запускает `horizon-prepare --prepare --server-jar <jar> --prism-dir <инстанс>
+   --output <ресурсы> --complete --progress json` (с `--java-home` Java инстанса, если она задана). Ресурсы общие для
+   всех инстансов одной сборки.
 3. **HorizonNativeBuildStep** — если в инстансе включены нативные моды, собирает их в отдельную сборку игры
    (`horizon-native-build`, см. «Нативные моды»); играет она, а не обычная. Без включённых нативных модов шаг
    сразу завершается.
@@ -63,8 +64,8 @@ Java 26.3, и показываются обычными страницами.
 
 ## Нативные моды
 
-Нативный мод — `.hmod` с Rust-кодом в `minecraft/horizon-native-mods/`; включённость хранится там же, в
-`horizon-mods.txt`. Перед установкой первого такого мода лаунчер один раз спрашивает разрешение
+Нативный мод — `.hmod` с Rust-кодом в `minecraft/horizon-native-mods/`; включённость, как и у обычных модов, хранится
+в `minecraft/horizon-mods.txt`. Перед установкой первого такого мода лаунчер один раз спрашивает разрешение
 (`Horizon::askNativeModConsent`, настройка `HorizonNativeModsAllowed`): моды собираются и запускаются без
 песочницы, с правами пользователя, и повторно лаунчер не спрашивает. Без разрешения нативный мод не установится.
 
@@ -119,6 +120,7 @@ horizon-native-build --build <сборка игры> --resources <ресурсы
 Вместо игры без модов шаг падает с текстом ошибки, если:
 
 - нативные моды включены, но разрешение не дано (`HorizonNativeModsAllowed`);
+- инстанс закреплён на сборке, которой нет и которую не скачать (офлайн, релиз удалён);
 - в сборке игры нет `horizon-native-build`;
 - нужен SDK, а запуск офлайн и SDK ещё не скачан;
 - не задан репозиторий сборок (`HorizonBuildsRepo`);
@@ -129,7 +131,7 @@ horizon-native-build --build <сборка игры> --resources <ресурсы
 
 SDK пока публикуется только для Linux x86_64 (`horizon-sdk-linux-x86_64.tar.gz`). Для Windows его в релизе нет,
 поэтому на Windows нативные моды не собираются: шаг не находит `horizon-sdk-windows-x64.tar.gz` и падает с
-ошибкой «no mod SDK for this computer».
+ошибкой «Horizon <тег> has no mod SDK for this computer (horizon-sdk-windows-x64.tar.gz)…».
 
 ## Каталог модов
 
@@ -172,10 +174,17 @@ Stable-релиз выпускает workflow «zoof promote stable» (`zoof-pro
 <data>/horizon/resources/<tag>/       подготовленные ресурсы
 <data>/horizon/sdk/<tag>/             prebuilt-игра для нативных модов
 <data>/horizon/source/<tag>.tar.gz    исходники сборки для нативных модов
-<data>/horizon/native/                дом horizon-native-build: тулчейн, кэши, собранные версии
+<data>/horizon/native/                дом horizon-native-build: тулчейн, кэши, собранные версии,
+                                      native/tools/<пин>/…/horizon-mixins
+<data>/horizon/.download/, builds/.download/  временные загрузки (удаляются после установки, ошибки или отмены)
 <data>/horizon/server/26.3/server.jar серверный jar Mojang для подготовки
 instances/<имя>/minecraft/            папка игры: saves, options.txt, horizon-mods*, logs, …
 ```
+
+Старые сборки удаляются после установки новой (`Horizon::pruneUnusedBuilds`): остаются три самые свежие и все,
+на которых закреплён какой-нибудь инстанс (версия в его `patches/rs.horizon.json`); вместе со сборкой удаляются её
+ресурсы, SDK и архив исходников. Пока запущен любой инстанс, ничего не удаляется. Собранные версии с нативными
+модами в `native/` лаунчер не трогает.
 
 ## Тесты
 

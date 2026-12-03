@@ -122,8 +122,7 @@ void HorizonProcessStep::setStdinPayload(QByteArray payload)
 void HorizonProcessStep::executeTask()
 {
     if (m_program.isEmpty()) {
-        emitFailed(tr("horizon-launcher was not found. Install the Horizon backend on the instance's Horizon Backend page "
-                      "or set its path in Settings → Horizon."));
+        emitFailed(tr("The Horizon program to run was not found. Launch the instance again to reinstall its Horizon build."));
         return;
     }
     emit logLine(tr("Running %1: %2").arg(m_description, m_program), MessageLevel::Launcher);

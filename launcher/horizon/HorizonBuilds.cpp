@@ -121,33 +121,55 @@ bool isInstalledBuild(const QString& dir)
     return QFileInfo(build.filePath(".installed")).isFile() && QFileInfo(build.filePath(executableName("horizon-client"))).isFile();
 }
 
-QString newestInstalledBuild()
+QStringList installedBuilds()
 {
-    static const QRegularExpression nightly(QStringLiteral("^(?:nightly|stable)-(\\d{4}-\\d{2}-\\d{2})"));
+    static const QRegularExpression dated(QStringLiteral("^(?:nightly|stable)-(\\d{4}-\\d{2}-\\d{2})"));
     const QDir builds(buildsRoot());
-    QString best;
-    QString bestKey;
+    QList<std::pair<QString, QString>> keyed;  // sort key, tag
     for (const auto& tag : builds.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
         if (!isInstalledBuild(builds.filePath(tag)))
             continue;
         // Nightly and Stable builds sort by their date, then by when they were installed; other tags only by the latter.
-        const auto match = nightly.match(tag);
+        const auto match = dated.match(tag);
         const QString installed =
             QFileInfo(builds.filePath(tag + "/.installed")).lastModified().toUTC().toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss"));
-        const QString key = (match.hasMatch() ? match.captured(1) : QStringLiteral("0000-00-00")) + installed;
-        if (key > bestKey) {
-            bestKey = key;
-            best = tag;
-        }
+        keyed.append({ (match.hasMatch() ? match.captured(1) : QStringLiteral("0000-00-00")) + installed, tag });
     }
-    return best;
+    std::stable_sort(keyed.begin(), keyed.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    QStringList tags;
+    for (const auto& [key, tag] : keyed)
+        tags << tag;
+    return tags;
 }
 
-QString installedCommit()
+QString newestInstalledBuild()
 {
-    static const QRegularExpression commit(QStringLiteral("-([0-9a-f]{7,40})$"));
-    const auto match = commit.match(newestInstalledBuild());
-    return match.hasMatch() ? match.captured(1) : QString();
+    const auto tags = installedBuilds();
+    return tags.isEmpty() ? QString() : tags.first();
+}
+
+QStringList staleBuilds(const QStringList& newestFirst, const QSet<QString>& keep, int keepNewest)
+{
+    QStringList stale;
+    for (qsizetype i = keepNewest; i < newestFirst.size(); i++)
+        if (!keep.contains(newestFirst.at(i)))
+            stale << newestFirst.at(i);
+    return stale;
+}
+
+QStringList pruneBuilds(const QSet<QString>& keep, int keepNewest)
+{
+    const auto stale = staleBuilds(installedBuilds(), keep, keepNewest);
+    for (const auto& tag : stale) {
+        if (!isSafeTag(tag))
+            continue;
+        // The build first: without its .installed it no longer counts, even if the rest can't be removed.
+        FS::deletePath(buildDir(tag));
+        FS::deletePath(resourcesDir(tag));
+        FS::deletePath(sdkDir(tag));
+        QFile::remove(sourceArchive(tag));
+    }
+    return stale;
 }
 
 bool isSafeTag(const QString& tag)

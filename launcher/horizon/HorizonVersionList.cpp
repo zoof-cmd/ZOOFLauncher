@@ -24,6 +24,14 @@ Task::Ptr HorizonVersionList::getLoadTask(bool forceReload)
 
     const QString repo = APPLICATION->settings()->get("HorizonBuildsRepo").toString().trimmed();
     auto job = makeShared<NetJob>(tr("Horizon builds"), APPLICATION->network());
+    m_loadTask = job;
+    if (repo.isEmpty() || repo.count('/') != 1) {
+        // No repository to ask: only "Automatic" (an empty job succeeds at once).
+        qWarning() << "No Horizon builds repository is set (Settings > APIs)";
+        setReleases({});
+        m_loaded = true;
+        return job;
+    }
     auto [download, response] =
         Net::Download::makeByteArray(QUrl(QStringLiteral("https://api.github.com/repos/%1/releases?per_page=50").arg(repo)));
     job->addNetAction(download);
@@ -33,7 +41,6 @@ Task::Ptr HorizonVersionList::getLoadTask(bool forceReload)
         setReleases(Horizon::playableReleases(releases, Horizon::platformAsset()));
         m_loaded = true;
     });
-    m_loadTask = job;
     return job;
 }
 

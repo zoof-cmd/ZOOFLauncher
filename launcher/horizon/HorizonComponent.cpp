@@ -2,6 +2,13 @@
 
 #include "HorizonComponent.h"
 
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+
+#include "Application.h"
+#include "FileSystem.h"
+#include "InstanceList.h"
 #include "horizon/HorizonBuilds.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
@@ -61,6 +68,29 @@ QString pinnedBuild(const MinecraftInstance* instance)
         return {};
     const QString version = instance->getPackProfile()->getComponentVersion(componentUid());
     return version == autoBuild() || !isSafeTag(version) ? QString() : version;
+}
+
+QStringList pruneUnusedBuilds(const QString& launching)
+{
+    // Builds kept besides the newest ones: those instances are set to. Read from each instance's patch file, as its
+    // profile may not be loaded yet.
+    QSet<QString> keep;
+    auto* instances = APPLICATION->instances();
+    for (int i = 0; i < instances->count(); i++) {
+        const auto* instance = instances->at(i);
+        if (instance->isRunning() && instance->id() != launching)
+            return {};
+        QFile patch(FS::PathCombine(instance->instanceRoot(), "patches", componentUid() + ".json"));
+        if (!patch.open(QIODevice::ReadOnly))
+            continue;
+        const QString version = QJsonDocument::fromJson(patch.readAll()).object().value("version").toString();
+        if (!version.isEmpty() && version != autoBuild())
+            keep.insert(version);
+    }
+    const auto pruned = pruneBuilds(keep, 3);
+    if (!pruned.isEmpty())
+        qInfo() << "Deleted old Horizon builds:" << pruned;
+    return pruned;
 }
 
 bool isHorizon(const MinecraftInstance* instance)

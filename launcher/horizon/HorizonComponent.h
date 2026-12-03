@@ -3,6 +3,7 @@
 #pragma once
 
 #include <QString>
+#include <QStringList>
 
 class PackProfile;
 class MinecraftInstance;
@@ -38,6 +39,11 @@ bool setBuild(PackProfile* profile, const QString& build);
 
 //! The release tag the instance stays on, or empty when it follows its channel.
 QString pinnedBuild(const MinecraftInstance* instance);
+
+//! Deletes old Horizon builds: all but the newest few, keeping every build an instance is set to. Does nothing
+//! while an instance other than `launching` (by id) runs, as it may be playing an old one; `launching` is the instance
+//! whose launch installed the newest build. Returns the deleted tags.
+QStringList pruneUnusedBuilds(const QString& launching = {});
 
 //! True when the instance plays Horizon.
 bool isHorizon(const MinecraftInstance* instance);

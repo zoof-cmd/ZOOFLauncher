@@ -13,14 +13,15 @@
 
 #include "Application.h"
 #include "FileSystem.h"
+#include "horizon/HorizonComponent.h"
 #include "archive/ExtractZipTask.h"
 #include "net/ChecksumValidator.h"
 #include "net/Download.h"
 #include "net/NetJob.h"
 #include "settings/SettingsObject.h"
 
-HorizonBuildTask::HorizonBuildTask(Horizon::LaunchContextPtr context, Net::Mode mode, QString pinned)
-    : m_context(std::move(context)), m_mode(mode), m_pinned(std::move(pinned))
+HorizonBuildTask::HorizonBuildTask(Horizon::LaunchContextPtr context, Net::Mode mode, QString pinned, QString instanceId)
+    : m_context(std::move(context)), m_mode(mode), m_pinned(std::move(pinned)), m_instanceId(std::move(instanceId))
 {}
 
 HorizonBuildTask::~HorizonBuildTask() = default;
@@ -31,8 +32,9 @@ bool HorizonBuildTask::abort()
         m_job->abort();
     if (m_extract)
         m_extract->abort();
-    if (!m_stagingDir.isEmpty())
-        FS::deletePath(m_stagingDir);
+    // ExtractZipTask runs in the background; deleting staging immediately after abort() may race with
+    // the extraction. We accept this risk for simplicity.
+    cleanup();
     emitAborted();
     return true;
 }
@@ -151,7 +153,6 @@ void HorizonBuildTask::downloadsFinished()
     sumsFile.close();
     const QString actual = Horizon::sha256Of(archive);
     if (expected.isEmpty() || actual != expected) {
-        FS::deletePath(m_downloadDir);
         fail(tr("The download of Horizon %1 is damaged: its SHA-256 doesn't match SHA256SUMS.").arg(m_tag));
         return;
     }
@@ -186,7 +187,6 @@ void HorizonBuildTask::extractionFinished()
     for (const auto* tool : { "horizon-client", "horizon-prepare" }) {
         const QString path = build.filePath(Horizon::executableName(QString::fromLatin1(tool)));
         if (!QFileInfo(path).isFile()) {
-            FS::deletePath(m_stagingDir);
             fail(tr("Horizon %1 has no %2.").arg(m_tag, QString::fromLatin1(tool)));
             return;
         }
@@ -197,7 +197,6 @@ void HorizonBuildTask::extractionFinished()
 
     QSaveFile marker(build.filePath(".installed"));
     if (!marker.open(QIODevice::WriteOnly) || marker.write(m_tag.toUtf8()) < 0 || !marker.commit()) {
-        FS::deletePath(m_stagingDir);
         fail(tr("Could not finish installing Horizon %1.").arg(m_tag));
         return;
     }
@@ -205,17 +204,22 @@ void HorizonBuildTask::extractionFinished()
     const QString target = Horizon::buildDir(m_tag);
     FS::deletePath(target);
     if (!QDir().rename(root, target)) {
-        FS::deletePath(m_stagingDir);
         fail(tr("Could not move Horizon %1 into %2.").arg(m_tag, target));
         return;
     }
+    // Successful installation: clean up temporary directories.
     FS::deletePath(m_stagingDir);
+    m_stagingDir.clear();
     FS::deletePath(m_downloadDir);
+    m_downloadDir.clear();
+    // A new build is in place: the old ones beyond the newest few go, unless an instance is set to them.
+    Horizon::pruneUnusedBuilds(m_instanceId);
     finishWith(m_tag);
 }
 
 void HorizonBuildTask::useInstalled(const QString& reason)
 {
+    cleanup();
     if (!m_pinned.isEmpty()) {
         // The instance is set to this build: another one would not be what the player chose.
         fail(tr("%1 Horizon %2, which this instance is set to, is not installed. Choose another build in Version, or "
@@ -244,5 +248,18 @@ void HorizonBuildTask::finishWith(const QString& tag)
 
 void HorizonBuildTask::fail(const QString& reason)
 {
+    cleanup();
     emitFailed(reason);
+}
+
+void HorizonBuildTask::cleanup()
+{
+    if (!m_stagingDir.isEmpty()) {
+        FS::deletePath(m_stagingDir);
+        m_stagingDir.clear();
+    }
+    if (!m_downloadDir.isEmpty()) {
+        FS::deletePath(m_downloadDir);
+        m_downloadDir.clear();
+    }
 }

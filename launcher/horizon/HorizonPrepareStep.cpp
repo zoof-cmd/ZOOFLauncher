@@ -226,6 +226,11 @@ void HorizonPrepareStep::prepareOutput()
 void HorizonPrepareStep::prepareFinished(int exitCode, QProcess::ExitStatus status)
 {
     prepareOutput();
+    // The last line may end without a newline: it is often the one that matters ({"error"}).
+    if (!m_stdoutBuffer.trimmed().isEmpty()) {
+        m_stdoutBuffer += '\n';
+        prepareOutput();
+    }
     m_process->deleteLater();
     m_process = nullptr;
     if (status == QProcess::NormalExit && exitCode == 0) {

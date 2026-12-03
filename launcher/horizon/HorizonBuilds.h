@@ -5,6 +5,8 @@
 #include <QDateTime>
 #include <QJsonArray>
 #include <QList>
+#include <QSet>
+#include <QStringList>
 #include <QString>
 
 #include <memory>
@@ -53,13 +55,19 @@ QString sha256Of(const QString& path);
 //! True when <dir> is a completely installed build (it holds .installed and horizon-client).
 bool isInstalledBuild(const QString& dir);
 
-//! The newest completely installed build's tag, or empty. Tags of nightlies (nightly-YYYY-MM-DD-<sha>) sort by date;
-//! other tags fall back to the install time.
+//! The tags of the completely installed builds, newest first. Tags of Nightly and Stable builds
+//! (nightly-YYYY-MM-DD-<sha>, stable-...) sort by date, then install time; other tags only by install time.
+QStringList installedBuilds();
+
+//! The newest completely installed build's tag (installedBuilds().first()), or empty.
 QString newestInstalledBuild();
 
-//! The Horizon source revision (abbreviated hex) of the newest installed build, from its tag
-//! (nightly-YYYY-MM-DD-<sha>), or empty.
-QString installedCommit();
+//! Of `newestFirst`, the tags beyond the first `keepNewest` that aren't in `keep`.
+QStringList staleBuilds(const QStringList& newestFirst, const QSet<QString>& keep, int keepNewest);
+
+//! Deletes the stale builds (staleBuilds of installedBuilds()) with their resources, mod SDK and source archive.
+//! Returns their tags.
+QStringList pruneBuilds(const QSet<QString>& keep, int keepNewest);
 
 //! True when `tag` is safe as one folder name: a letter or digit, then up to 127 letters, digits, dots, underscores or hyphens.
 bool isSafeTag(const QString& tag);

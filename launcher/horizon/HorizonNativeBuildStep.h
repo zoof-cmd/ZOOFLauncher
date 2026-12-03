@@ -48,6 +48,7 @@ class HorizonNativeBuildStep : public LaunchStep {
     void buildOutput();
     void buildFinished(int exitCode, QProcess::ExitStatus status);
     void fail(const QString& reason);
+    void cleanup();
     QString program() const;
     bool haveInputs() const;
 

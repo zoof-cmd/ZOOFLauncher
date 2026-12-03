@@ -79,6 +79,7 @@ bool HorizonNativeBuildStep::abort()
         m_extract->abort();
     if (m_process && m_process->state() != QProcess::NotRunning)
         m_process->kill();
+    cleanup();
     emitAborted();
     return true;
 }
@@ -240,7 +241,9 @@ void HorizonNativeBuildStep::unpackSdk()
             return;
         }
         FS::deletePath(m_sdkStaging);
+        m_sdkStaging.clear();
         FS::deletePath(m_downloadDir);
+        m_downloadDir.clear();
         prepareMixins();
     });
     m_extract->start();
@@ -270,6 +273,7 @@ void HorizonNativeBuildStep::prepareMixins()
     connect(m_job.get(), &Task::failed, this, [this](const QString& reason) {
         emit logLine(tr("Could not download horizon-mixins: %1. Native mods with mixins won't build.").arg(reason), MessageLevel::Warning);
         FS::deletePath(m_downloadDir);
+        m_downloadDir.clear();
         runBuild();
     });
     connect(m_job.get(), &Task::succeeded, this, [this, archive, tool] {
@@ -279,6 +283,7 @@ void HorizonNativeBuildStep::prepareMixins()
                             "used. Native mods with mixins won't build."),
                          MessageLevel::Warning);
             FS::deletePath(m_downloadDir);
+            m_downloadDir.clear();
             runBuild();
             return;
         }
@@ -288,6 +293,7 @@ void HorizonNativeBuildStep::prepareMixins()
         connect(m_extract.get(), &Task::failed, this, [this](const QString& reason) {
             emit logLine(tr("Could not unpack horizon-mixins: %1. Native mods with mixins won't build.").arg(reason), MessageLevel::Warning);
             FS::deletePath(m_downloadDir);
+            m_downloadDir.clear();
             runBuild();
         });
         connect(m_extract.get(), &Task::succeeded, this, [this, staging, tool] {
@@ -301,6 +307,7 @@ void HorizonNativeBuildStep::prepareMixins()
             else
                 QFile::setPermissions(tool, QFile::permissions(tool) | QFileDevice::ExeOwner | QFileDevice::ExeGroup | QFileDevice::ExeOther);
             FS::deletePath(m_downloadDir);
+            m_downloadDir.clear();
             runBuild();
         });
         m_extract->start();
@@ -370,6 +377,11 @@ void HorizonNativeBuildStep::buildOutput()
 void HorizonNativeBuildStep::buildFinished(int exitCode, QProcess::ExitStatus status)
 {
     buildOutput();
+    // The last line may end without a newline: it is the one that matters ({"built"} or {"error"}).
+    if (!m_stdoutBuffer.trimmed().isEmpty()) {
+        m_stdoutBuffer += '\n';
+        buildOutput();
+    }
     m_process->deleteLater();
     m_process = nullptr;
     if (status == QProcess::NormalExit && exitCode == 0 && Horizon::isInstalledBuild(m_built)) {
@@ -386,6 +398,19 @@ void HorizonNativeBuildStep::fail(const QString& reason)
 {
     if (isFinished())
         return;
+    cleanup();
     emit logLine(reason, MessageLevel::Fatal);
     emitFailed(reason);
+}
+
+void HorizonNativeBuildStep::cleanup()
+{
+    if (!m_sdkStaging.isEmpty()) {
+        FS::deletePath(m_sdkStaging);
+        m_sdkStaging.clear();
+    }
+    if (!m_downloadDir.isEmpty()) {
+        FS::deletePath(m_downloadDir);
+        m_downloadDir.clear();
+    }
 }

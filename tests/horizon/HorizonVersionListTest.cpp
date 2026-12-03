@@ -49,6 +49,7 @@ private slots:
     void test_playableReleases_skips_invalid();
     void test_versionList_without_releases_has_automatic();
     void test_versionList_lists_releases_after_automatic();
+    void test_staleBuilds_keeps_newest_and_pinned();
 };
 
 void HorizonVersionListTest::test_playableReleases_sorts_newest_first() {
@@ -173,6 +174,16 @@ void HorizonVersionListTest::test_versionList_lists_releases_after_automatic() {
     // SortRole puts "Automatic" first when sorting descending.
     QVERIFY(list.data(list.index(0), BaseVersionList::SortRole).toInt() >
             list.data(list.index(1), BaseVersionList::SortRole).toInt());
+}
+
+void HorizonVersionListTest::test_staleBuilds_keeps_newest_and_pinned() {
+    const QStringList newestFirst{ QStringLiteral("nightly-5"), QStringLiteral("nightly-4"), QStringLiteral("nightly-3"),
+                                   QStringLiteral("nightly-2"), QStringLiteral("nightly-1") };
+    // The newest three stay; of the rest, the one an instance is set to stays too.
+    QCOMPARE(Horizon::staleBuilds(newestFirst, { QStringLiteral("nightly-2") }, 3), QStringList{ QStringLiteral("nightly-1") });
+    QCOMPARE(Horizon::staleBuilds(newestFirst, {}, 3), (QStringList{ QStringLiteral("nightly-2"), QStringLiteral("nightly-1") }));
+    // Fewer builds than kept: nothing is stale.
+    QCOMPARE(Horizon::staleBuilds(newestFirst.mid(0, 2), {}, 3), QStringList{});
 }
 
 QTEST_GUILESS_MAIN(HorizonVersionListTest)
