@@ -130,9 +130,10 @@ Horizon переносит свой дом в ProgramData). Если архив 
 
 ### Ограничения
 
-SDK пока публикуется только для Linux x86_64 (`horizon-sdk-linux-x86_64.tar.gz`). Для Windows его в релизе нет,
-поэтому на Windows нативные моды не собираются: шаг не находит `horizon-sdk-windows-x64.tar.gz` и падает с
-ошибкой «Horizon <тег> has no mod SDK for this computer (horizon-sdk-windows-x64.tar.gz)…».
+SDK публикуется для Linux x86_64 и Windows x64 (`horizon-sdk-linux-x86_64.tar.gz`, `horizon-sdk-windows-x64.tar.gz`;
+под Windows — тулчейн `x86_64-pc-windows-gnu`), начиная с `nightly-2026-12-03-c5a34fd`. В более старых релизах SDK
+нет или он только для Linux; там шаг падает с ошибкой «Horizon <тег> has no mod SDK for this computer (…)». macOS и
+Windows ARM64 сборок Horizon у нас нет.
 
 ## Каталог модов
 
@@ -153,8 +154,8 @@ Nightly), URL индекса модов (`HorizonModIndexUrl`), зеркало S
 Сборки публикует CI форка [zoof-cmd/horizon](https://github.com/zoof-cmd/horizon)
 (`.github/workflows/zoof-release.yml`, только GitHub-hosted раннеры): wasm-std, exporters (Minecraft 26.3 качается
 с Mojang по пинам `research-lock.json` и в релиз не попадает), сборка Linux x86_64 и Windows x64 через
-`cargo xtask package`, архив исходников, SDK для нативных модов (`horizon-sdk-linux-x86_64.tar.gz`, отдельная
-задача только для Linux x86_64; без него релиз играет, но нативные моды не собрать). Релиз —
+`cargo xtask package`, архив исходников, SDK для нативных модов (`horizon-sdk-linux-x86_64.tar.gz` и
+`horizon-sdk-windows-x64.tar.gz`, отдельные задачи; без них релиз играет, но нативные моды не собрать). Релиз —
 `nightly-<дата>-<sha7>` с `SHA256SUMS`, помечается latest.
 
 Канал выбирается настройкой `HorizonChannel` (`stable` по умолчанию, иначе `nightly`). `Horizon::pickRelease`
