@@ -10,8 +10,11 @@ Minecraft 26.3 и запускает `horizon-client` по контракту Ho
 uid `rs.horizon`, требует `net.minecraft` = 26.3, трейт `horizon`). Компонент виден на странице «Версия», как
 загрузчик модов. Инстанс считается Horizon-инстансом, пока этот компонент включён (`Horizon::isHorizon`).
 
-Создание: «Новый инстанс» → «Свой» → Minecraft 26.3 → загрузчик **Horizon**. Версии Horizon выбирать не нужно:
-инстанс всегда играет самую свежую сборку.
+Создание: «Новый инстанс» → «Свой» → Minecraft 26.3 → загрузчик **Horizon**. В списке версий загрузчика первой
+идёт «Automatic» (по умолчанию): инстанс играет самую свежую сборку своего канала (`HorizonChannel`). Ниже —
+релизы репозитория сборок (`HorizonVersionList`): выбранный закрепляется за инстансом и сам не обновляется.
+Версия компонента — тег закреплённой сборки или `latest` (`Horizon::autoBuild`); поменять её можно на странице
+«Версия» → «Изменить версию» (`Horizon::setBuild`).
 
 Старые инстансы с `InstanceType=Horizon` переводятся автоматически при загрузке
 (`InstanceList::migrateHorizonInstance`): папка `horizon/` становится `minecraft/`, добавляются Minecraft 26.3 и
@@ -25,6 +28,8 @@ uid `rs.horizon`, требует `net.minecraft` = 26.3, трейт `horizon`). 
    (по умолчанию `zoof-cmd/horizon`), скачивает архив своей платформы (`horizon-linux-x86_64.tar.gz` или
    `horizon-windows-x64.zip`), сверяет SHA-256 с `SHA256SUMS`, распаковывает в `<data>/horizon/builds/<tag>`
    (метка готовности — `.installed`). Без сети или при ошибке играет самая свежая уже установленная сборка.
+   Закреплённая сборка берётся из `releases/tags/<tag>` (или сразу, если уже установлена); если её не получить,
+   запуск падает, а не играет другую.
 2. **HorizonPrepareStep** — `horizon-prepare --check --output <data>/horizon/resources/<tag>`; если ресурсы не
    готовы, один раз скачивает серверный jar Mojang (`<data>/horizon/server/26.3/server.jar`, пины из
    `research-lock.json` сборки) и запускает `horizon-prepare --prepare --prism-dir <инстанс> --complete
@@ -99,6 +104,16 @@ horizon-native-build --build <сборка игры> --resources <ресурсы
 выхода 1, а последняя строка — `{"error": "<текст>"}`: её лаунчер пишет в лог и показывает как причину падения.
 Собранная папка должна быть установленной сборкой (`.installed` и `horizon-client`), иначе запуск падает.
 
+### horizon-mixins
+
+Моды с `[[native.mixin]]` (в каталоге — `uses_mixins`, например `skins_3d`) сборка Horizon собирает утилитой
+`horizon-mixins`, которую сама качает с релизов `horizon-rust/horizon`, — их больше нет. Поэтому перед сборкой
+`HorizonNativeBuildStep::prepareMixins` один раз качает `Horizon-Mixins-Linux-x64.tar.gz` с зеркала
+(`HorizonSdkMirror`), сверяет с зашитым SHA-256 и кладёт `native/tools/e59da9094f0c/patched-52eaeef7cac1/bin/horizon-mixins`
+в `<data>/horizon/native` — туда, где сборка ищет утилиту своего пина (ревизия `e59da9094f0c`, патч `52eaeef7cac1`).
+Только Linux x86_64. Если архив не скачался или он другой, в лог пишется предупреждение, моды без mixins всё равно
+собираются, а моды с mixins падают с ошибкой сборки.
+
 ### Когда запуск падает
 
 Вместо игры без модов шаг падает с текстом ошибки, если:
@@ -165,4 +180,5 @@ instances/<имя>/minecraft/            папка игры: saves, options.txt
 ## Тесты
 
 `HorizonModFiles`, `HorizonModManifest`, `HorizonModIndex*`, `HorizonModFolderModel`, `HorizonGameLaunch`
-(JSON сессии), `HorizonElyDiscovery`.
+(JSON сессии), `HorizonElyDiscovery`, `HorizonMirrorAPI`, `HorizonReleasePick` (выбор релиза канала),
+`HorizonVersionList` (список сборок и `playableReleases`).
