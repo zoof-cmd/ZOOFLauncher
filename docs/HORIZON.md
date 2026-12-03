@@ -21,7 +21,7 @@ uid `rs.horizon`, требует `net.minecraft` = 26.3, трейт `horizon`). 
 
 Сначала обычные шаги Prism: метаданные, Java, библиотеки и ассеты Minecraft 26.3, аккаунт. Затем:
 
-1. **HorizonBuildTask** — берёт `releases/latest` репозитория из настройки `HorizonBuildsRepo`
+1. **HorizonBuildTask** — выбирает релиз канала `HorizonChannel` (см. «Сборки Horizon») среди последних 50 релизов репозитория из настройки `HorizonBuildsRepo`
    (по умолчанию `zoof-cmd/horizon`), скачивает архив своей платформы (`horizon-linux-x86_64.tar.gz` или
    `horizon-windows-x64.zip`), сверяет SHA-256 с `SHA256SUMS`, распаковывает в `<data>/horizon/builds/<tag>`
    (метка готовности — `.installed`). Без сети или при ошибке играет самая свежая уже установленная сборка.
@@ -29,7 +29,10 @@ uid `rs.horizon`, требует `net.minecraft` = 26.3, трейт `horizon`). 
    готовы, один раз скачивает серверный jar Mojang (`<data>/horizon/server/26.3/server.jar`, пины из
    `research-lock.json` сборки) и запускает `horizon-prepare --prepare --prism-dir <инстанс> --complete
    --progress json` с Java инстанса. Ресурсы общие для всех инстансов одной сборки.
-3. **HorizonGameStep** — `horizon-client --resources … --game-dir <minecraft/> --home <minecraft/>`, размер окна или
+3. **HorizonNativeBuildStep** — если в инстансе включены нативные моды, собирает их в отдельную сборку игры
+   (`horizon-native-build`, см. «Нативные моды»); играет она, а не обычная. Без включённых нативных модов шаг
+   сразу завершается.
+4. **HorizonGameStep** — `horizon-client --resources … --game-dir <minecraft/> --home <minecraft/>`, размер окна или
    `--fullscreen` из настроек инстанса, быстрый вход в мир/на сервер. Сессия:
    - Microsoft — JSON сессии через stdin (`--session-stdin`), токен не попадает в командную строку;
    - Ely.by — то же плюс локальный документ discovery (`HORIZON_API_DISCOVERY`), указывающий на Ely.by;
@@ -48,11 +51,70 @@ Horizon не понимает `.disabled`: включённость хранит
 установленный через лаунчер (кнопка, перетаскивание, скачивание), сразу включает. Нативный мод, добавленный на
 страницу обычных модов, всё равно кладётся в `horizon-native-mods/`.
 
-Нативные моды — код на Rust, который собирается и запускается без песочницы. Перед установкой первого такого мода
-лаунчер один раз спрашивает разрешение (настройка `HorizonNativeModsAllowed`).
+Нативные моды — код на Rust, который собирается и запускается без песочницы; о них — раздел «Нативные моды».
 
 Ресурспаки (`resourcepacks/`), шейдеры (`shaderpacks/`), миры, `servers.dat` и `options.txt` — те же, что у
 Java 26.3, и показываются обычными страницами.
+
+## Нативные моды
+
+Нативный мод — `.hmod` с Rust-кодом в `minecraft/horizon-native-mods/`; включённость хранится там же, в
+`horizon-mods.txt`. Перед установкой первого такого мода лаунчер один раз спрашивает разрешение
+(`Horizon::askNativeModConsent`, настройка `HorizonNativeModsAllowed`): моды собираются и запускаются без
+песочницы, с правами пользователя, и повторно лаунчер не спрашивает. Без разрешения нативный мод не установится.
+
+Сборка — шаг **HorizonNativeBuildStep** между подготовкой ресурсов и запуском игры. Без включённых нативных модов
+он ничего не делает, и играет обычная сборка. Иначе он собирает моды и подменяет `gameBuild` на собранную версию:
+`HorizonGameStep` запускает её. Первая сборка скачивает Rust и компилирует несколько минут, последующие при
+неизменённых модах занимают секунды.
+
+### Что скачивается
+
+Один раз на сборку, с GitHub-релиза этой сборки (`HorizonBuildsRepo`, тег выбран `HorizonBuildTask`):
+
+- `horizon-sdk-<platform>.tar.gz` — `prebuilt/` из `tools/prebuilt_game.py build`: prebuilt-игра с
+  `horizon-prebuilt.json` (в нём коммит сборки). Лаунчер принимает и одну обёрточную папку;
+- `horizon-source.tar.gz` — архив исходников коммита.
+
+Оба файла сверяются по SHA-256 с `SHA256SUMS` того же релиза; при несовпадении скачанное удаляется и запуск
+падает. Распакованное хранится в `<data>/horizon/sdk/<tag>`, исходники — в `<data>/horizon/source/<tag>.tar.gz`,
+рабочая папка сборки — `<data>/horizon/native` (там Rust-тулчейн, кэши и собранные версии). Скачивание идёт во
+временную `<data>/horizon/.download/sdk-<tag>`.
+
+### horizon-native-build
+
+Утилита лежит в сборке игры рядом с `horizon-client`; шаг запускает её так:
+
+```
+horizon-native-build --build <сборка игры> --resources <ресурсы> --sdk <prebuilt> --source <исходники.tar.gz>
+    --home <minecraft/> --work <data>/horizon/native
+```
+
+`--revision` необязателен: по умолчанию берётся коммит из `horizon-prebuilt.json` в `--sdk`, но он должен быть
+полным 40-символьным хешем. Всё, что сборка сохраняет, идёт в `--work` (он же `HORIZON_LAUNCHER_HOME`); входные
+файлы линкуются жёстко и не меняются.
+
+Вывод — по одному JSON-объекту на строку: `{"label", "stage", "fraction"}` — прогресс (лаунчер показывает
+`label` и полосу по `fraction`), последняя строка — `{"built": "<папка>"}` с собранной игрой. При ошибке код
+выхода 1, а последняя строка — `{"error": "<текст>"}`: её лаунчер пишет в лог и показывает как причину падения.
+Собранная папка должна быть установленной сборкой (`.installed` и `horizon-client`), иначе запуск падает.
+
+### Когда запуск падает
+
+Вместо игры без модов шаг падает с текстом ошибки, если:
+
+- нативные моды включены, но разрешение не дано (`HorizonNativeModsAllowed`);
+- в сборке игры нет `horizon-native-build`;
+- нужен SDK, а запуск офлайн и SDK ещё не скачан;
+- не задан репозиторий сборок (`HorizonBuildsRepo`);
+- релиз сборки не найден, в нём нет SDK, исходников или `SHA256SUMS`, скачивание не удалось или SHA-256 не сошёлся;
+- `horizon-native-build` не запустился, завершился с ненулевым кодом или не вернул установленную сборку.
+
+### Ограничения
+
+SDK пока публикуется только для Linux x86_64 (`horizon-sdk-linux-x86_64.tar.gz`). Для Windows его в релизе нет,
+поэтому на Windows нативные моды не собираются: шаг не находит `horizon-sdk-windows-x64.tar.gz` и падает с
+ошибкой «no mod SDK for this computer».
 
 ## Каталог модов
 
@@ -64,21 +126,38 @@ Java 26.3, и показываются обычными страницами.
 
 ## Настройки
 
-«Настройки → API → Horizon»: репозиторий сборок (`HorizonBuildsRepo`), URL индекса модов (`HorizonModIndexUrl`),
-зеркало SDK для нативных модов (`HorizonSdkMirror`). Пустое поле — значение по умолчанию.
+«Настройки → API → Horizon»: репозиторий сборок (`HorizonBuildsRepo`), канал сборок (`HorizonChannel`: Stable или
+Nightly), URL индекса модов (`HorizonModIndexUrl`), зеркало SDK для нативных модов (`HorizonSdkMirror`). Пустое
+поле — значение по умолчанию.
 
 ## Сборки Horizon
 
 Сборки публикует CI форка [zoof-cmd/horizon](https://github.com/zoof-cmd/horizon)
 (`.github/workflows/zoof-release.yml`, только GitHub-hosted раннеры): wasm-std, exporters (Minecraft 26.3 качается
 с Mojang по пинам `research-lock.json` и в релиз не попадает), сборка Linux x86_64 и Windows x64 через
-`cargo xtask package`, архив исходников. Релиз — `nightly-<дата>-<sha7>` с `SHA256SUMS`, помечается latest.
+`cargo xtask package`, архив исходников, SDK для нативных модов (`horizon-sdk-linux-x86_64.tar.gz`, отдельная
+задача только для Linux x86_64; без него релиз играет, но нативные моды не собрать). Релиз —
+`nightly-<дата>-<sha7>` с `SHA256SUMS`, помечается latest.
+
+Канал выбирается настройкой `HorizonChannel` (`stable` по умолчанию, иначе `nightly`). `Horizon::pickRelease`
+берёт нечерновиковые релизы с безопасным тегом, у которых есть ассет платформы, `SHA256SUMS` и дата публикации,
+и сортирует их по `published_at`:
+
+- Nightly — самый свежий;
+- Stable — самый свежий `stable-*` (не `prerelease`), иначе самый свежий, опубликованный до начала текущей недели
+  (понедельник 00:00 UTC), иначе самый свежий.
+
+Stable-релиз выпускает workflow «zoof promote stable» (`zoof-promote-stable.yml`): по тегу `nightly-…` он создаёт
+`stable-<дата>-<sha>` на том же коммите, скачав файлы Nightly и проверив их по `SHA256SUMS`.
 
 ## Раскладка данных
 
 ```
 <data>/horizon/builds/<tag>/          сборка игры (+ .installed)
 <data>/horizon/resources/<tag>/       подготовленные ресурсы
+<data>/horizon/sdk/<tag>/             prebuilt-игра для нативных модов
+<data>/horizon/source/<tag>.tar.gz    исходники сборки для нативных модов
+<data>/horizon/native/                дом horizon-native-build: тулчейн, кэши, собранные версии
 <data>/horizon/server/26.3/server.jar серверный jar Mojang для подготовки
 instances/<имя>/minecraft/            папка игры: saves, options.txt, horizon-mods*, logs, …
 ```
