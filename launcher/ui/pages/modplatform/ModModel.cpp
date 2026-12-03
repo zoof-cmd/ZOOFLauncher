@@ -5,6 +5,7 @@
 #include "ModModel.h"
 
 #include "minecraft/MinecraftInstance.h"
+#include "minecraft/mod/HorizonModFolderModel.h"
 #include "minecraft/PackProfile.h"
 #include "minecraft/mod/ModFolderModel.h"
 #include "modplatform/ModIndex.h"
@@ -83,8 +84,22 @@ void ModModel::searchWithTerm(const QString& term, unsigned int sort, bool filte
     refresh();
 }
 
+//! Horizon's mods carry no platform metadata: they are known by the id in their horizon-mod.toml.
+static Mod* installedHorizonMod(MinecraftInstance& instance, const ModPlatform::IndexedPack::Ptr& pack)
+{
+    for (auto* list : { instance.horizonModList(), instance.horizonNativeModList() }) {
+        for (auto* mod : list->allMods()) {
+            if (mod->mod_id() == pack->addonId.toString())
+                return mod;
+        }
+    }
+    return nullptr;
+}
+
 bool ModModel::isPackInstalled(ModPlatform::IndexedPack::Ptr pack) const
 {
+    if (pack->provider == ModPlatform::ResourceProvider::HORIZON)
+        return installedHorizonMod(static_cast<MinecraftInstance&>(m_base_instance), pack) != nullptr;
     auto allMods = static_cast<MinecraftInstance&>(m_base_instance).loaderModList()->allMods();
     return std::any_of(allMods.cbegin(), allMods.cend(), [pack](Mod* mod) {
         if (auto meta = mod->metadata(); meta)
@@ -95,6 +110,13 @@ bool ModModel::isPackInstalled(ModPlatform::IndexedPack::Ptr pack) const
 
 QVariant ModModel::getInstalledPackVersion(ModPlatform::IndexedPack::Ptr pack) const
 {
+    if (pack->provider == ModPlatform::ResourceProvider::HORIZON) {
+        // The index lists one version per mod: the installed file is that version when it has its name.
+        auto* mod = installedHorizonMod(static_cast<MinecraftInstance&>(m_base_instance), pack);
+        if (mod && !pack->versions.isEmpty() && mod->fileinfo().fileName() == pack->versions.first().fileName)
+            return pack->versions.first().fileId;
+        return {};
+    }
     auto allMods = static_cast<MinecraftInstance&>(m_base_instance).loaderModList()->allMods();
     for (auto mod : allMods) {
         if (auto meta = mod->metadata(); meta && meta->provider == pack->provider && meta->project_id == pack->addonId) {

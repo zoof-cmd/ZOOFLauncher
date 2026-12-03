@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+#include "HorizonResourcePages.h"
+
+#include "minecraft/MinecraftInstance.h"
+#include "modplatform/horizon/HorizonMirrorAPI.h"
+#include "ui/dialogs/ResourceDownloadDialog.h"
+#include "ui/pages/modplatform/ModModel.h"
+#include "ui/pages/modplatform/ResourcePackModel.h"
+#include "ui/pages/modplatform/ShaderPackModel.h"
+#include "ui_ResourcePage.h"
+
+namespace ResourceDownload {
+
+HorizonModPage::HorizonModPage(ModDownloadDialog* dialog, BaseInstance& instance) : ModPage(dialog, instance)
+{
+    m_model = new ModModel(instance, new HorizonMirrorAPI(), HorizonMirror::debugName(), HorizonMirror::metaEntryBase());
+    m_ui->packView->setModel(m_model);
+
+    addSortings();
+
+    connect(m_ui->sortByBox, &QComboBox::currentIndexChanged, this, &HorizonModPage::triggerSearch);
+    connect(m_ui->packView->selectionModel(), &QItemSelectionModel::currentChanged, this, &HorizonModPage::onSelectionChanged);
+    connect(m_ui->versionSelectionBox, &QComboBox::currentIndexChanged, this, &HorizonModPage::onVersionSelectionChanged);
+    connect(m_ui->resourceSelectionButton, &QPushButton::clicked, this, &HorizonModPage::onResourceSelected);
+
+    m_ui->packDescription->setMetaEntry(metaEntryBase());
+}
+
+std::unique_ptr<ModFilterWidget> HorizonModPage::createFilterWidget()
+{
+    return ModFilterWidget::create(&static_cast<MinecraftInstance&>(m_baseInstance), false);
+}
+
+HorizonResourcePackPage::HorizonResourcePackPage(ResourcePackDownloadDialog* dialog, BaseInstance& instance)
+    : ResourcePackResourcePage(dialog, instance)
+{
+    m_model = new ResourcePackResourceModel(instance, new HorizonMirrorAPI(), HorizonMirror::debugName(), HorizonMirror::metaEntryBase());
+    m_ui->packView->setModel(m_model);
+
+    addSortings();
+
+    connect(m_ui->sortByBox, &QComboBox::currentIndexChanged, this, &HorizonResourcePackPage::triggerSearch);
+    connect(m_ui->packView->selectionModel(), &QItemSelectionModel::currentChanged, this, &HorizonResourcePackPage::onSelectionChanged);
+    connect(m_ui->versionSelectionBox, &QComboBox::currentIndexChanged, this, &HorizonResourcePackPage::onVersionSelectionChanged);
+    connect(m_ui->resourceSelectionButton, &QPushButton::clicked, this, &HorizonResourcePackPage::onResourceSelected);
+
+    m_ui->packDescription->setMetaEntry(metaEntryBase());
+}
+
+HorizonShaderPackPage::HorizonShaderPackPage(ShaderPackDownloadDialog* dialog, BaseInstance& instance)
+    : ShaderPackResourcePage(dialog, instance)
+{
+    m_model = new ShaderPackResourceModel(instance, new HorizonMirrorAPI(), HorizonMirror::debugName(), HorizonMirror::metaEntryBase());
+    m_ui->packView->setModel(m_model);
+
+    addSortings();
+
+    connect(m_ui->sortByBox, &QComboBox::currentIndexChanged, this, &HorizonShaderPackPage::triggerSearch);
+    connect(m_ui->packView->selectionModel(), &QItemSelectionModel::currentChanged, this, &HorizonShaderPackPage::onSelectionChanged);
+    connect(m_ui->versionSelectionBox, &QComboBox::currentIndexChanged, this, &HorizonShaderPackPage::onVersionSelectionChanged);
+    connect(m_ui->resourceSelectionButton, &QPushButton::clicked, this, &HorizonShaderPackPage::onResourceSelected);
+
+    m_ui->packDescription->setMetaEntry(metaEntryBase());
+}
+
+}  // namespace ResourceDownload

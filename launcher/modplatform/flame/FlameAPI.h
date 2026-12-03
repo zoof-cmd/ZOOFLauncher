@@ -80,6 +80,8 @@ class FlameAPI : public ResourceAPI {
             case ModPlatform::Ornithe:
             case ModPlatform::Rift:
                 break;  // not supported
+            case ModPlatform::Horizon:
+                break;  // not on CurseForge
         }
         return 0;
     }

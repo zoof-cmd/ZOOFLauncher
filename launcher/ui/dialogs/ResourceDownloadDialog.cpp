@@ -41,7 +41,12 @@
 
 #include "ui/pages/modplatform/ResourcePage.h"
 
+#include "horizon/HorizonComponent.h"
+#include "horizon/HorizonModIndex.h"
+#include "ui/pages/instance/HorizonModFolderPage.h"
+#include "minecraft/MinecraftInstance.h"
 #include "ui/pages/modplatform/flame/FlameResourcePages.h"
+#include "ui/pages/modplatform/horizon/HorizonResourcePages.h"
 #include "ui/pages/modplatform/modrinth/ModrinthResourcePages.h"
 
 #include "modplatform/flame/FlameAPI.h"
@@ -214,6 +219,20 @@ void ResourceDownloadDialog::confirm()
             }
         }
 
+        // Native Horizon mods run without a sandbox: the player allows them once, or they aren't downloaded.
+        QStringList native;
+        for (const auto& task : getTasks()) {
+            if (task->getProvider() == ModPlatform::ResourceProvider::HORIZON &&
+                task->getVersionID().toString() == Horizon::toString(Horizon::HorizonModKind::NativeMod))
+                native << task->getName();
+        }
+        if (!native.isEmpty() && !Horizon::askNativeModConsent(this)) {
+            for (const auto& name : native)
+                removeResource(name);
+            if (getTasks().isEmpty())
+                return;
+        }
+
         this->accept();
     } else {
         for (const auto& name : depNames) {
@@ -312,6 +331,12 @@ QList<BasePage*> ModDownloadDialog::getPages()
         page->setSuppressInitialSearch(m_suppressInitialSearch);
         pages.append(page);
     }
+    // Horizon plays .hmod mods from its own index; Java mods from Modrinth or CurseForge don't fit it.
+    if (loaders & ModPlatform::Horizon) {
+        auto* page = HorizonModPage::create(this, *m_instance);
+        page->setSuppressInitialSearch(m_suppressInitialSearch);
+        pages.append(page);
+    }
     if (APPLICATION->capabilities() & Application::SupportsFlame && FlameAPI::validateModLoaders(loaders)) {
         auto* page = FlameModPage::create(this, *m_instance);
         page->setSuppressInitialSearch(m_suppressInitialSearch);
@@ -356,6 +381,11 @@ QList<BasePage*> ResourcePackDownloadDialog::getPages()
 {
     QList<BasePage*> pages;
 
+    if (Horizon::isHorizon(dynamic_cast<MinecraftInstance*>(m_instance))) {
+        auto* page = HorizonResourcePackPage::create(this, *m_instance);
+        page->setSuppressInitialSearch(m_suppressInitialSearch);
+        pages.append(page);
+    }
     auto* modrinthPage = ModrinthResourcePackPage::create(this, *m_instance);
     modrinthPage->setSuppressInitialSearch(m_suppressInitialSearch);
     pages.append(modrinthPage);
@@ -419,6 +449,11 @@ ShaderPackDownloadDialog::ShaderPackDownloadDialog(QWidget* parent,
 QList<BasePage*> ShaderPackDownloadDialog::getPages()
 {
     QList<BasePage*> pages;
+    if (Horizon::isHorizon(dynamic_cast<MinecraftInstance*>(m_instance))) {
+        auto* page = HorizonShaderPackPage::create(this, *m_instance);
+        page->setSuppressInitialSearch(m_suppressInitialSearch);
+        pages.append(page);
+    }
     auto* modrinthPage = ModrinthShaderPackPage::create(this, *m_instance);
     modrinthPage->setSuppressInitialSearch(m_suppressInitialSearch);
     pages.append(modrinthPage);
@@ -438,6 +473,9 @@ void ResourceDownloadDialog::setResourceMetadata(const std::shared_ptr<Metadata:
             break;
         case ModPlatform::ResourceProvider::FLAME:
             selectPage(Flame::id());
+            break;
+        case ModPlatform::ResourceProvider::HORIZON:
+            selectPage(HorizonMirror::id());
             break;
     }
 

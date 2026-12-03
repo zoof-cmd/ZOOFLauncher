@@ -52,6 +52,10 @@ class ResourceDownloadTask : public SequentialTask {
 
     void downloadProgressChanged(qint64 current, qint64 total);
     void downloadFailed(QString reason);
+    //! A Horizon mod from Horizon's mod index, for a Horizon mods list: it goes into horizon-mods/ or
+    //! horizon-native-mods/ and is turned on in horizon-mods.txt.
+    bool isHorizonMod() const;
+    QString horizonGameRoot() const;
     void downloadSucceeded();
 
     std::tuple<QString, QString> to_delete{ "", "" };

@@ -29,6 +29,9 @@
 #include "minecraft/mod/ResourceFolderModel.h"
 
 #include "minecraft/mod/ShaderPackFolderModel.h"
+#include "horizon/HorizonModFiles.h"
+#include "horizon/HorizonModIndex.h"
+#include "minecraft/mod/HorizonModFolderModel.h"
 #include "modplatform/ModIndex.h"
 #include "modplatform/helpers/HashUtils.h"
 #include "net/ApiDownload.h"
@@ -74,7 +77,14 @@ ResourceDownloadTask::ResourceDownloadTask(ModPlatform::IndexedPack::Ptr pack,
     m_filesNetJob.reset(new NetJob(tr("Resource download"), APPLICATION->network()));
     m_filesNetJob->setStatus(tr("Downloading resource:\n%1").arg(m_pack_version.downloadUrl));
 
-    auto action = Net::ApiDownload::makeFile(m_pack_version.downloadUrl, m_pack_model->dir().absoluteFilePath(getFilename()),
+    QDir targetDir = m_pack_model->dir();
+    if (isHorizonMod()) {
+        // A native mod belongs in horizon-native-mods/, whichever Horizon mods list started the download.
+        const bool native = m_pack_version.fileId.toString() == Horizon::toString(Horizon::HorizonModKind::NativeMod);
+        targetDir = QDir(FS::PathCombine(horizonGameRoot(), HorizonModFolderModel::folderFor(native)));
+        FS::ensureFolderPathExists(targetDir.absolutePath());
+    }
+    auto action = Net::ApiDownload::makeFile(m_pack_version.downloadUrl, targetDir.absoluteFilePath(getFilename()),
                                              Net::Download::Option::NoOptions,
                                              createModrinthMeta(m_pack_model->instance(), std::move(downloadReason)));
     if (!m_pack_version.hash_type.isEmpty() && !m_pack_version.hash.isEmpty()) {
@@ -107,9 +117,25 @@ ResourceDownloadTask::ResourceDownloadTask(ModPlatform::IndexedPack::Ptr pack,
     addTask(m_filesNetJob);
 }
 
+bool ResourceDownloadTask::isHorizonMod() const
+{
+    return m_pack->provider == ModPlatform::ResourceProvider::HORIZON && dynamic_cast<HorizonModFolderModel*>(m_pack_model) != nullptr;
+}
+
+QString ResourceDownloadTask::horizonGameRoot() const
+{
+    return QFileInfo(m_pack_model->dir().absolutePath()).absolutePath();
+}
+
 void ResourceDownloadTask::downloadSucceeded()
 {
     m_filesNetJob.reset();
+    if (isHorizonMod()) {
+        // Horizon leaves a new mod off; one downloaded on purpose should play.
+        QString error;
+        if (!HorizonModFiles::setEnabled(horizonGameRoot(), m_pack->addonId.toString(), true, &error))
+            emit logWarning(tr("Could not turn on %1: %2").arg(m_pack->name, error));
+    }
     auto oldName = std::get<0>(to_delete);
     auto oldFilename = std::get<1>(to_delete);
 

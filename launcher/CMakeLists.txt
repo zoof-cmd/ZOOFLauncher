@@ -552,6 +552,8 @@ set(API_SOURCES
     modplatform/flame/FlameAPI.cpp
     modplatform/modrinth/ModrinthAPI.h
     modplatform/modrinth/ModrinthAPI.cpp
+    modplatform/horizon/HorizonMirrorAPI.h
+    modplatform/horizon/HorizonMirrorAPI.cpp
     modplatform/helpers/HashUtils.h
     modplatform/helpers/HashUtils.cpp
     modplatform/helpers/OverrideUtils.h
@@ -1088,6 +1090,8 @@ SET(LAUNCHER_SOURCES
     ui/pages/modplatform/OptionalModDialog.h
 
     ui/pages/modplatform/modrinth/ModrinthResourcePages.cpp
+    ui/pages/modplatform/horizon/HorizonResourcePages.h
+    ui/pages/modplatform/horizon/HorizonResourcePages.cpp
     ui/pages/modplatform/modrinth/ModrinthResourcePages.h
 
     # GUI - dialogs

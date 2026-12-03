@@ -303,6 +303,8 @@ auto ResourceUpdateDialog::ensureMetadata() -> bool
             case ModPlatform::ResourceProvider::FLAME:
                 flameTmp.push_back(resource);
                 break;
+            case ModPlatform::ResourceProvider::HORIZON:
+                break;  // Horizon's mod index has no update checks
         }
     };
 
@@ -411,6 +413,8 @@ void ResourceUpdateDialog::onMetadataEnsured(Resource* resource)
         case ModPlatform::ResourceProvider::FLAME:
             m_flameToUpdate.push_back(resource);
             break;
+        case ModPlatform::ResourceProvider::HORIZON:
+            break;  // Horizon's mod index has no update checks
     }
 }
 
@@ -420,6 +424,7 @@ ModPlatform::ResourceProvider next(ModPlatform::ResourceProvider p)
         case ModPlatform::ResourceProvider::MODRINTH:
             return ModPlatform::ResourceProvider::FLAME;
         case ModPlatform::ResourceProvider::FLAME:
+        case ModPlatform::ResourceProvider::HORIZON:
             return ModPlatform::ResourceProvider::MODRINTH;
     }
 
