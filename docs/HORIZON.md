@@ -116,6 +116,15 @@ Horizon в таком случае проверяет совместимость
 `skins_3d` (пин `0a875da`, 3 mixins) собирается на сборке `nightly-2026-12-03-c5a34fd` утилитой из коммита `7c2220d`
 за 29 с. Релизы до `7c2220d` такие моды ещё отклоняют.
 
+### Системные пакеты на Linux
+
+Сборке нативных модов на Linux нужны C-компилятор, `pkg-config` и файлы разработки ALSA и libudev (Debian/Ubuntu:
+`build-essential pkg-config libasound2-dev libudev-dev`); без них `horizon-native-build` падает со списком того, чего
+нет. На NixOS они видны только внутри `nix-shell`, поэтому лаунчер там запускает утилиту через
+`nix-shell --extra-experimental-features 'nix-command flakes' [-I nixpkgs=flake:nixpkgs] -p pkg-config alsa-lib systemd
+--run 'exec …'` (`-I` — если в `NIX_PATH` нет своего `nixpkgs`) с окружением без библиотек AppImage
+(`CleanEnviroment`). Пакеты скачиваются из кэша Nix один раз.
+
 ### horizon-mixins
 
 Моды с `[[native.mixin]]` (в каталоге — `uses_mixins`, например `skins_3d`) сборка Horizon собирает утилитой

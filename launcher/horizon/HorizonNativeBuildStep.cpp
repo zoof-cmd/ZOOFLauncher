@@ -9,10 +9,12 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <QStandardPaths>
 
 #include "Application.h"
 #include "FileSystem.h"
 #include "archive/ExtractZipTask.h"
+#include "java/JavaUtils.h"
 #include "horizon/HorizonModFiles.h"
 #include "horizon/HorizonModManifest.h"
 #include "minecraft/MinecraftInstance.h"
@@ -47,6 +49,30 @@ MixinsArchive mixinsArchive()
         return { QStringLiteral("Horizon-Mixins-Windows-x64.zip"),
                  QStringLiteral("f1dac4d9d4d64dc7f70e5eaacf763dd37ff1086d023267862257360cc7d9d038"), QStringLiteral("horizon-mixins.exe") };
     return {};
+}
+
+//! On NixOS, the system's development files a Linux native build needs (pkg-config, ALSA's and libudev's) are visible
+//! only inside a shell that provides them, as Horizon's build says: the nix-shell to run the build in, or empty.
+QString nixShell()
+{
+#ifdef Q_OS_LINUX
+    QFile osRelease(QStringLiteral("/etc/os-release"));
+    if (!osRelease.open(QIODevice::ReadOnly | QIODevice::Text))
+        return {};
+    static const QRegularExpression nixos(QStringLiteral("^ID=\"?nixos\"?$"), QRegularExpression::MultilineOption);
+    if (!nixos.match(QString::fromUtf8(osRelease.readAll())).hasMatch())
+        return {};
+    for (const auto& candidate : { QStandardPaths::findExecutable(QStringLiteral("nix-shell")), QStringLiteral("/run/current-system/sw/bin/nix-shell") })
+        if (!candidate.isEmpty() && QFileInfo(candidate).isExecutable())
+            return candidate;
+#endif
+    return {};
+}
+
+//! `text` as one POSIX shell word.
+QString shellQuoted(QString text)
+{
+    return '\'' + text.replace('\'', QStringLiteral("'\\''")) + '\'';
 }
 }  // namespace
 
@@ -370,6 +396,24 @@ void HorizonNativeBuildStep::runBuild()
         if (error == QProcess::FailedToStart)
             fail(tr("Could not start %1: %2").arg(program(), m_process->errorString()));
     });
+    if (const QString shell = nixShell(); !shell.isEmpty()) {
+        // Run inside `nix-shell -p`, whose setup puts the packages' pkg-config files on PKG_CONFIG_PATH. Without the
+        // AppImage's libraries on LD_LIBRARY_PATH, which would break Nix's programs.
+        QStringList command{ shellQuoted(program()) };
+        for (const auto& arg : args)
+            command << shellQuoted(arg);
+        emit logLine(tr("NixOS: building inside nix-shell, which provides pkg-config, ALSA and libudev (fetched once)."),
+                     MessageLevel::Launcher);
+        auto env = CleanEnviroment();
+        QStringList shellArgs{ "--extra-experimental-features", "nix-command flakes" };
+        // Without a nixpkgs on NIX_PATH (common on flake systems), the flake registry's.
+        if (!env.value(QStringLiteral("NIX_PATH")).contains(QLatin1String("nixpkgs=")))
+            shellArgs << "-I" << "nixpkgs=flake:nixpkgs";
+        shellArgs << "-p" << "pkg-config" << "alsa-lib" << "systemd" << "--run" << "exec " + command.join(' ');
+        m_process->setProcessEnvironment(env);
+        m_process->start(shell, shellArgs);
+        return;
+    }
     m_process->start(program(), args);
 }
 
