@@ -87,3 +87,6 @@ ecm_add_test(horizon/HorizonModFolderModelTest.cpp LINK_LIBRARIES Launcher_logic
 
 ecm_add_test(horizon/HorizonMirrorAPITest.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
     TEST_NAME HorizonMirrorAPI)
+
+ecm_add_test(horizon/HorizonReleasePickTest.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
+    TEST_NAME HorizonReleasePick)

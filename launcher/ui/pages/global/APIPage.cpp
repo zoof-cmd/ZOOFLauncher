@@ -73,6 +73,9 @@ APIPage::APIPage(QWidget* parent) : QWidget(parent), ui(new Ui::APIPage)
         ui->pasteTypeComboBox->addItem(PasteUpload::PasteTypes.at(pasteType).name, pasteType);
     }
 
+    ui->horizonChannel->addItem(tr("Stable (checked builds, or last week's Nightly)"), QStringLiteral("stable"));
+    ui->horizonChannel->addItem(tr("Nightly (the newest build)"), QStringLiteral("nightly"));
+
     void (QComboBox::*currentIndexChangedSignal)(int)(&QComboBox::currentIndexChanged);
     connect(ui->pasteTypeComboBox, currentIndexChangedSignal, this, &APIPage::updateBaseURLPlaceholder);
     // This function needs to be called even when the ComboBox's index is still in its default state.
@@ -218,6 +221,11 @@ void APIPage::loadSettings()
         const QString value = s->get(key).toString();
         edit->setText(setting && value == setting->defValue().toString() ? QString() : value);
     }
+
+    {
+        const int index = ui->horizonChannel->findData(s->get("HorizonChannel").toString());
+        ui->horizonChannel->setCurrentIndex(index < 0 ? 0 : index);
+    }
 }
 
 void APIPage::applySettings()
@@ -279,6 +287,8 @@ void APIPage::applySettings()
         else
             s->set(key, value);
     }
+
+    s->set("HorizonChannel", ui->horizonChannel->currentData().toString());
 }
 
 bool APIPage::apply()

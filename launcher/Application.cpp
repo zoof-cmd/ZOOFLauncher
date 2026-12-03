@@ -783,6 +783,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
         // Horizon: where its game builds, its mod index and the SDK for native mods come from
         m_settings->registerSetting("HorizonBuildsRepo", "zoof-cmd/horizon");
+        m_settings->registerSetting("HorizonChannel", "stable");
         m_settings->registerSetting("HorizonModIndexUrl", "https://horizon-mirror.nikitagrimm.de/mods/index.json");
         m_settings->registerSetting("HorizonSdkMirror", "https://horizon-mirror.nikitagrimm.de");
         // Native mods are Rust code compiled and run without a sandbox: installing the first one asks the player once.

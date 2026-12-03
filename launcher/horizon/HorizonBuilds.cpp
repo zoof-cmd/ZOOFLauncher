@@ -7,8 +7,14 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QJsonValue>
 #include <QRegularExpression>
 #include <QSysInfo>
+#include <QTimeZone>
+
+#include <algorithm>
 
 #include "Application.h"
 #include "FileSystem.h"
@@ -117,14 +123,14 @@ bool isInstalledBuild(const QString& dir)
 
 QString newestInstalledBuild()
 {
-    static const QRegularExpression nightly(QStringLiteral("^nightly-(\\d{4}-\\d{2}-\\d{2})"));
+    static const QRegularExpression nightly(QStringLiteral("^(?:nightly|stable)-(\\d{4}-\\d{2}-\\d{2})"));
     const QDir builds(buildsRoot());
     QString best;
     QString bestKey;
     for (const auto& tag : builds.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
         if (!isInstalledBuild(builds.filePath(tag)))
             continue;
-        // Nightlies sort by their date, then by when they were installed; other tags only by the latter.
+        // Nightly and Stable builds sort by their date, then by when they were installed; other tags only by the latter.
         const auto match = nightly.match(tag);
         const QString installed =
             QFileInfo(builds.filePath(tag + "/.installed")).lastModified().toUTC().toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss"));
@@ -142,6 +148,54 @@ QString installedCommit()
     static const QRegularExpression commit(QStringLiteral("-([0-9a-f]{7,40})$"));
     const auto match = commit.match(newestInstalledBuild());
     return match.hasMatch() ? match.captured(1) : QString();
+}
+
+bool isSafeTag(const QString& tag)
+{
+    static const QRegularExpression safe(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"));
+    return safe.match(tag).hasMatch();
+}
+
+QString pickRelease(const QJsonArray& releases, bool stable, const QString& platformAsset, const QDateTime& now)
+{
+    struct Candidate {
+        QString tag;
+        QDateTime published;
+        bool verified;
+    };
+    QList<Candidate> candidates;
+    for (const auto& value : releases) {
+        const auto release = value.toObject();
+        const QString tag = release.value("tag_name").toString();
+        if (release.value("draft").toBool() || !isSafeTag(tag))
+            continue;
+        bool hasBuild = false, hasSums = false;
+        for (const auto& asset : release.value("assets").toArray()) {
+            const QString name = asset.toObject().value("name").toString();
+            hasBuild = hasBuild || name == platformAsset;
+            hasSums = hasSums || name == QLatin1String("SHA256SUMS");
+        }
+        const auto published = QDateTime::fromString(release.value("published_at").toString(), Qt::ISODate);
+        if (!hasBuild || !hasSums || !published.isValid())
+            continue;
+        candidates.append({ tag, published.toUTC(), tag.startsWith(QLatin1String("stable-")) && !release.value("prerelease").toBool() });
+    }
+    std::stable_sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b) { return a.published > b.published; });
+    if (candidates.isEmpty())
+        return {};
+    if (!stable)
+        return candidates.first().tag;
+
+    // Stable: the newest build checked by hand (stable-*), else the newest one from before this week, else the newest.
+    for (const auto& candidate : candidates)
+        if (candidate.verified)
+            return candidate.tag;
+    const QDate today = now.toUTC().date();
+    const QDateTime weekStart(today.addDays(1 - today.dayOfWeek()), QTime(0, 0), QTimeZone::utc());
+    for (const auto& candidate : candidates)
+        if (candidate.published < weekStart)
+            return candidate.tag;
+    return candidates.first().tag;
 }
 
 }  // namespace Horizon

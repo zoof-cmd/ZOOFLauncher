@@ -7,6 +7,7 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QRegularExpression>
 #include <QSaveFile>
 
@@ -17,17 +18,6 @@
 #include "net/Download.h"
 #include "net/NetJob.h"
 #include "settings/SettingsObject.h"
-
-namespace {
-
-//! A release tag that is safe as one folder name.
-bool isSafeTag(const QString& tag)
-{
-    static const QRegularExpression safe(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"));
-    return safe.match(tag).hasMatch();
-}
-
-}  // namespace
 
 HorizonBuildTask::HorizonBuildTask(Horizon::LaunchContextPtr context, Net::Mode mode) : m_context(std::move(context)), m_mode(mode) {}
 
@@ -62,9 +52,10 @@ void HorizonBuildTask::executeTask()
         return;
     }
 
-    setStatus(tr("Looking for the newest Horizon build..."));
+    const bool stable = APPLICATION->settings()->get("HorizonChannel").toString() != QLatin1String("nightly");
+    setStatus(stable ? tr("Looking for the Stable Horizon build...") : tr("Looking for the newest Nightly Horizon build..."));
     m_job = makeShared<NetJob>(tr("Horizon release"), APPLICATION->network());
-    auto [download, response] = Net::Download::makeByteArray(QUrl(QStringLiteral("https://api.github.com/repos/%1/releases/latest").arg(repo)));
+    auto [download, response] = Net::Download::makeByteArray(QUrl(QStringLiteral("https://api.github.com/repos/%1/releases?per_page=50").arg(repo)));
     m_releaseJson = response;
     m_job->addNetAction(download);
     connect(m_job.get(), &Task::succeeded, this, &HorizonBuildTask::releaseFetched);
@@ -77,12 +68,17 @@ void HorizonBuildTask::executeTask()
 void HorizonBuildTask::releaseFetched()
 {
     QJsonParseError parseError;
-    const auto release = QJsonDocument::fromJson(*m_releaseJson, &parseError).object();
-    m_tag = release.value("tag_name").toString();
-    if (parseError.error != QJsonParseError::NoError || !isSafeTag(m_tag)) {
-        useInstalled(tr("The Horizon builds repository returned no usable release."));
+    const auto releases = QJsonDocument::fromJson(*m_releaseJson, &parseError).array();
+    const bool stable = APPLICATION->settings()->get("HorizonChannel").toString() != QLatin1String("nightly");
+    m_tag = Horizon::pickRelease(releases, stable, Horizon::platformAsset(), QDateTime::currentDateTimeUtc());
+    if (parseError.error != QJsonParseError::NoError || m_tag.isEmpty()) {
+        useInstalled(tr("The Horizon builds repository has no usable %1 build.").arg(stable ? tr("Stable") : tr("Nightly")));
         return;
     }
+    QJsonObject release;
+    for (const auto& value : releases)
+        if (value.toObject().value("tag_name").toString() == m_tag)
+            release = value.toObject();
     if (Horizon::isInstalledBuild(Horizon::buildDir(m_tag))) {
         finishWith(m_tag);
         return;

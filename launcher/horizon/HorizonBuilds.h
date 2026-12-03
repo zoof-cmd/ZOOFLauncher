@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include <QDateTime>
+#include <QJsonArray>
 #include <QString>
 
 #include <memory>
@@ -57,6 +59,17 @@ QString newestInstalledBuild();
 //! The Horizon source revision (abbreviated hex) of the newest installed build, from its tag
 //! (nightly-YYYY-MM-DD-<sha>), or empty.
 QString installedCommit();
+
+//! True when `tag` is safe as one folder name: a letter or digit, then up to 127 letters, digits, dots, underscores or hyphens.
+bool isSafeTag(const QString& tag);
+
+//! Picks a release from the GitHub Releases API response array.
+//! \param releases JSON array of release objects from GitHub API (/releases?per_page=50)
+//! \param stable true for Stable channel, false for Nightly
+//! \param platformAsset name of the platform asset (e.g. "horizon-linux-x86_64.tar.gz")
+//! \param now current UTC time, used for the "last week" cutoff in Stable channel
+//! \return tag_name of the selected release, or empty string if none suitable
+QString pickRelease(const QJsonArray& releases, bool stable, const QString& platformAsset, const QDateTime& now);
 
 //! What one launch of a Horizon instance works out step by step: the build it plays and the resources it uses.
 struct LaunchContext {
