@@ -1,0 +1,90 @@
+name: Build Application and Make Release
+
+# A tag (11.1.2-zoof.1, ...) builds Release packages for Linux x86_64 and Windows x64 (MSVC) and publishes them.
+on:
+  push:
+    tags:
+      - "*"
+
+permissions: {}
+
+jobs:
+  build_release:
+    name: Build Release
+    uses: ./.github/workflows/build.yml
+    permissions:
+      contents: read
+      # Required for Azure Trusted Signing
+      id-token: write
+      # Required for vcpkg binary cache
+      packages: write
+    with:
+      build-type: Release
+    secrets: inherit
+
+  create_release:
+    needs: build_release
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          submodules: "true"
+          path: "ZoofLauncher-source"
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v8
+
+      - name: Grab and store version
+        run: |
+          echo "VERSION=${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
+
+      - name: Package artifacts properly
+        run: |
+          set -eu
+          ls -1
+          mv ZoofLauncher-source "ZoofLauncher-${VERSION}"
+          mv ZoofLauncher-Linux-Qt6-Portable*/ZoofLauncher-portable.tar.gz "ZoofLauncher-Linux-Qt6-Portable-${VERSION}.tar.gz"
+          mv ZoofLauncher-*.AppImage/ZoofLauncher-*-x86_64.AppImage ZoofLauncher-Linux-x86_64.AppImage
+          mv ZoofLauncher-*.AppImage.zsync/ZoofLauncher-*-x86_64.AppImage.zsync ZoofLauncher-Linux-x86_64.AppImage.zsync
+
+          tar --exclude='.git' -czf "ZoofLauncher-${VERSION}.tar.gz" "ZoofLauncher-${VERSION}"
+
+          for d in ZoofLauncher-Windows-MSVC*; do
+            [ -d "${d}" ] || continue
+            cd "${d}"
+            INST="$(echo -n "${d}" | grep -o Setup || true)"
+            PORT="$(echo -n "${d}" | grep -o Portable || true)"
+            NAME="ZoofLauncher-Windows-MSVC"
+            test -z "${PORT}" || NAME="${NAME}-Portable"
+            test -z "${INST}" || mv ZoofLauncher-*.exe "../${NAME}-Setup-${VERSION}.exe"
+            test -n "${INST}" || zip -q -r -9 "../${NAME}-${VERSION}.zip" .
+            cd ..
+          done
+
+          sha256sum ZoofLauncher-Linux-x86_64.AppImage ZoofLauncher-Linux-x86_64.AppImage.zsync \
+            "ZoofLauncher-Linux-Qt6-Portable-${VERSION}.tar.gz" \
+            "ZoofLauncher-Windows-MSVC-${VERSION}.zip" "ZoofLauncher-Windows-MSVC-Portable-${VERSION}.zip" \
+            "ZoofLauncher-Windows-MSVC-Setup-${VERSION}.exe" "ZoofLauncher-${VERSION}.tar.gz" > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          tag_name: ${{ github.ref_name }}
+          name: Zoof Launcher ${{ env.VERSION }}
+          draft: false
+          prerelease: false
+          fail_on_unmatched_files: true
+          files: |
+            ZoofLauncher-Linux-x86_64.AppImage
+            ZoofLauncher-Linux-x86_64.AppImage.zsync
+            ZoofLauncher-Linux-Qt6-Portable-${{ env.VERSION }}.tar.gz
+            ZoofLauncher-Windows-MSVC-${{ env.VERSION }}.zip
+            ZoofLauncher-Windows-MSVC-Portable-${{ env.VERSION }}.zip
+            ZoofLauncher-Windows-MSVC-Setup-${{ env.VERSION }}.exe
+            ZoofLauncher-${{ env.VERSION }}.tar.gz
+            SHA256SUMS
