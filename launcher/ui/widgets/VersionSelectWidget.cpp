@@ -129,6 +129,9 @@ void VersionSelectWidget::closeEvent(QCloseEvent* event)
 
 void VersionSelectWidget::loadList(bool forceReload)
 {
+    // Nothing to load until a list is set (initialize): e.g. no Minecraft version or a loader without versions.
+    if (!m_vlist)
+        return;
     m_load_task = m_vlist->getLoadTask(forceReload);
     connect(m_load_task.get(), &Task::succeeded, this, &VersionSelectWidget::onTaskSucceeded);
     connect(m_load_task.get(), &Task::failed, this, &VersionSelectWidget::onTaskFailed);

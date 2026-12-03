@@ -87,7 +87,8 @@ void CustomPage::refresh()
 
 void CustomPage::loaderRefresh()
 {
-    if (ui->noneFilter->isChecked())
+    // Neither "None" nor Horizon has a version list to refresh.
+    if (ui->noneFilter->isChecked() || ui->horizonFilter->isChecked())
         return;
     ui->loaderVersionList->loadList(true);
 }
