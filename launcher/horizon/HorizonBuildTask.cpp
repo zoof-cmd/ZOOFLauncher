@@ -19,7 +19,9 @@
 #include "net/NetJob.h"
 #include "settings/SettingsObject.h"
 
-HorizonBuildTask::HorizonBuildTask(Horizon::LaunchContextPtr context, Net::Mode mode) : m_context(std::move(context)), m_mode(mode) {}
+HorizonBuildTask::HorizonBuildTask(Horizon::LaunchContextPtr context, Net::Mode mode, QString pinned)
+    : m_context(std::move(context)), m_mode(mode), m_pinned(std::move(pinned))
+{}
 
 HorizonBuildTask::~HorizonBuildTask() = default;
 
@@ -41,6 +43,11 @@ void HorizonBuildTask::executeTask()
         fail(tr("Horizon has no build for this computer. It runs on Windows x64 and Linux x86_64."));
         return;
     }
+    // An instance set to one build plays it as soon as it is installed, without asking the repository.
+    if (!m_pinned.isEmpty() && Horizon::isInstalledBuild(Horizon::buildDir(m_pinned))) {
+        finishWith(m_pinned);
+        return;
+    }
     if (m_mode == Net::Mode::Offline) {
         useInstalled(tr("Offline: the newest installed Horizon build plays."));
         return;
@@ -53,9 +60,13 @@ void HorizonBuildTask::executeTask()
     }
 
     const bool stable = APPLICATION->settings()->get("HorizonChannel").toString() != QLatin1String("nightly");
-    setStatus(stable ? tr("Looking for the Stable Horizon build...") : tr("Looking for the newest Nightly Horizon build..."));
+    if (!m_pinned.isEmpty())
+        setStatus(tr("Looking for Horizon %1...").arg(m_pinned));
+    else
+        setStatus(stable ? tr("Looking for the Stable Horizon build...") : tr("Looking for the newest Nightly Horizon build..."));
     m_job = makeShared<NetJob>(tr("Horizon release"), APPLICATION->network());
-    auto [download, response] = Net::Download::makeByteArray(QUrl(QStringLiteral("https://api.github.com/repos/%1/releases?per_page=50").arg(repo)));
+    const QString path = m_pinned.isEmpty() ? QStringLiteral("releases?per_page=50") : QStringLiteral("releases/tags/") + m_pinned;
+    auto [download, response] = Net::Download::makeByteArray(QUrl(QStringLiteral("https://api.github.com/repos/%1/%2").arg(repo, path)));
     m_releaseJson = response;
     m_job->addNetAction(download);
     connect(m_job.get(), &Task::succeeded, this, &HorizonBuildTask::releaseFetched);
@@ -68,11 +79,22 @@ void HorizonBuildTask::executeTask()
 void HorizonBuildTask::releaseFetched()
 {
     QJsonParseError parseError;
-    const auto releases = QJsonDocument::fromJson(*m_releaseJson, &parseError).array();
+    const auto document = QJsonDocument::fromJson(*m_releaseJson, &parseError);
     const bool stable = APPLICATION->settings()->get("HorizonChannel").toString() != QLatin1String("nightly");
-    m_tag = Horizon::pickRelease(releases, stable, Horizon::platformAsset(), QDateTime::currentDateTimeUtc());
+    QJsonArray releases;
+    if (m_pinned.isEmpty()) {
+        releases = document.array();
+        m_tag = Horizon::pickRelease(releases, stable, Horizon::platformAsset(), QDateTime::currentDateTimeUtc());
+    } else {
+        // releases/tags/<tag> answers with that one release.
+        releases.append(document.object());
+        const auto playable = Horizon::playableReleases(releases, Horizon::platformAsset());
+        m_tag = !playable.isEmpty() && playable.first().tag == m_pinned ? m_pinned : QString();
+    }
     if (parseError.error != QJsonParseError::NoError || m_tag.isEmpty()) {
-        useInstalled(tr("The Horizon builds repository has no usable %1 build.").arg(stable ? tr("Stable") : tr("Nightly")));
+        useInstalled(m_pinned.isEmpty()
+                         ? tr("The Horizon builds repository has no usable %1 build.").arg(stable ? tr("Stable") : tr("Nightly"))
+                         : tr("The Horizon builds repository has no usable build %1 for this computer.").arg(m_pinned));
         return;
     }
     QJsonObject release;
@@ -194,6 +216,13 @@ void HorizonBuildTask::extractionFinished()
 
 void HorizonBuildTask::useInstalled(const QString& reason)
 {
+    if (!m_pinned.isEmpty()) {
+        // The instance is set to this build: another one would not be what the player chose.
+        fail(tr("%1 Horizon %2, which this instance is set to, is not installed. Choose another build in Version, or "
+                "\"Automatic\" to follow the channel.")
+                 .arg(reason, m_pinned));
+        return;
+    }
     const QString tag = Horizon::newestInstalledBuild();
     if (tag.isEmpty()) {
         fail(reason.isEmpty() ? tr("No Horizon build is installed.") : tr("%1 No Horizon build is installed yet.").arg(reason));

@@ -74,6 +74,9 @@
 #include "meta/Index.h"
 #include "meta/VersionList.h"
 
+#include "horizon/HorizonComponent.h"
+#include "horizon/HorizonVersionList.h"
+
 class IconProxy : public QIdentityProxyModel {
     Q_OBJECT
    public:
@@ -240,7 +243,9 @@ void VersionPage::updateButtons(int row)
     ui->actionRemove->setEnabled(patch && patch->isRemovable());
     ui->actionMove_down->setEnabled(patch && patch->isMoveable());
     ui->actionMove_up->setEnabled(patch && patch->isMoveable());
-    ui->actionChange_version->setEnabled(patch && patch->isVersionChangeable(false));
+    // Horizon component (rs.horizon) has a version list (HorizonVersionList) for selecting builds.
+    bool canChangeVersion = patch && (patch->isVersionChangeable(false) || patch->getID() == Horizon::componentUid());
+    ui->actionChange_version->setEnabled(canChangeVersion);
     ui->actionEdit->setEnabled(patch && patch->isCustom());
     ui->actionCustomize->setEnabled(patch && patch->isCustomizable());
     ui->actionRevert->setEnabled(patch && patch->isRevertible());
@@ -371,6 +376,23 @@ void VersionPage::on_actionChange_version_triggered()
     }
     auto patch = m_profile->getComponent(versionRow);
     auto name = patch->getName();
+
+    // Horizon: allow changing the build (release tag or "Automatic") via HorizonVersionList.
+    if (patch->getID() == Horizon::componentUid()) {
+        HorizonVersionList builds;
+        VersionSelectDialog vselect(&builds, tr("Change Horizon build"), this);
+        vselect.setCurrentVersion(patch->getVersion());
+        if (!vselect.exec() || !vselect.selectedVersion())
+            return;
+        if (!Horizon::setBuild(m_profile, vselect.selectedVersion()->descriptor())) {
+            QMessageBox::warning(this, tr("Error"), tr("Could not change the Horizon build."));
+            return;
+        }
+        updateButtons();
+        m_container->refreshContainer();
+        return;
+    }
+
     auto list = patch->getVersionList();
     list->clearExternalRecommends();
     if (!list) {

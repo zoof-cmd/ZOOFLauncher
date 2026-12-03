@@ -42,6 +42,8 @@ class HorizonNativeBuildStep : public LaunchStep {
     void releaseFetched();
     void downloadsFinished();
     void unpackSdk();
+    //! Puts horizon-mixins in the build's home when it isn't there yet, then runs the build.
+    void prepareMixins();
     void runBuild();
     void buildOutput();
     void buildFinished(int exitCode, QProcess::ExitStatus status);

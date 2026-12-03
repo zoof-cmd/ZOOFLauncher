@@ -44,6 +44,7 @@
 #include "meta/Index.h"
 #include "meta/VersionList.h"
 #include "horizon/HorizonComponent.h"
+#include "horizon/HorizonVersionList.h"
 #include "minecraft/VanillaInstanceCreationTask.h"
 #include "ui/dialogs/NewInstanceDialog.h"
 
@@ -87,8 +88,10 @@ void CustomPage::refresh()
 
 void CustomPage::loaderRefresh()
 {
-    // Neither "None" nor Horizon has a version list to refresh.
-    if (ui->noneFilter->isChecked() || ui->horizonFilter->isChecked())
+    // "None" has no version list; Horizon has one only when Minecraft 26.3 is selected.
+    if (ui->noneFilter->isChecked())
+        return;
+    if (ui->horizonFilter->isChecked() && (!m_selectedVersion || m_selectedVersion->descriptor() != Horizon::minecraftVersion()))
         return;
     ui->loaderVersionList->loadList(true);
 }
@@ -128,16 +131,20 @@ void CustomPage::loaderFilterChanged()
         suggestCurrent();
         return;
     } else if (ui->horizonFilter->isChecked()) {
-        // Horizon has no version list: an instance always plays its newest build.
         m_selectedLoader = Horizon::componentUid();
-        ui->loaderVersionList->setExactFilter(BaseVersionList::ParentVersionRole, "AAA");  // empty list
-        if (minecraftVersion == Horizon::minecraftVersion())
-            ui->loaderVersionList->setEmptyString(
-                tr("Horizon always plays its newest build. It is downloaded and prepared on the first launch."));
-        else
+        if (minecraftVersion == Horizon::minecraftVersion()) {
+            ui->loaderVersionList->setExactFilter(BaseVersionList::ParentVersionRole, minecraftVersion);
+            if (!m_horizonVersions)
+                m_horizonVersions = new HorizonVersionList(this);
+            ui->loaderVersionList->initialize(m_horizonVersions);
+            ui->loaderVersionList->selectRecommended();
+            ui->loaderVersionList->setEmptyString(tr("Could not list the Horizon builds."));
+        } else {
+            ui->loaderVersionList->setExactFilter(BaseVersionList::ParentVersionRole, "AAA");  // empty list
             ui->loaderVersionList->setEmptyString(
                 tr("Horizon is Minecraft %1 rewritten in Rust. Select Minecraft %1.").arg(Horizon::minecraftVersion()));
-        ui->loaderVersionList->setEmptyMode(VersionListView::String);
+            ui->loaderVersionList->setEmptyMode(VersionListView::String);
+        }
         suggestCurrent();
         return;
     } else if (ui->neoForgeFilter->isChecked()) {
@@ -218,7 +225,9 @@ void CustomPage::suggestCurrent()
             return;
         }
         dialog->setSuggestedPack(tr("Horizon %1").arg(Horizon::minecraftVersion()),
-                                 new VanillaCreationTask(m_selectedVersion, Horizon::componentUid(), nullptr));
+                                 new VanillaCreationTask(m_selectedVersion, Horizon::componentUid(),
+                                                         // Only a Horizon build: the list may still hold another loader's pick.
+                                                         std::dynamic_pointer_cast<HorizonVersion>(m_selectedLoaderVersion)));
         dialog->setSuggestedIcon("default");
         return;
     }

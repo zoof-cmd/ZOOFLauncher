@@ -28,8 +28,9 @@ std::unique_ptr<MinecraftInstance> VanillaCreationTask::createInstance()
     components->buildingFromScratch();
     components->setComponentVersion("net.minecraft", m_version->descriptor(), true);
     if (m_using_loader && m_loader == Horizon::componentUid()) {
-        // Horizon has no version list: its local component follows the newest build.
-        if (!Horizon::installComponent(components))
+        // Horizon component version is the selected build, or "Automatic" (autoBuild()).
+        const QString build = m_loader_version ? m_loader_version->descriptor() : QString();
+        if (!Horizon::installComponent(components, build))
             qWarning() << "Could not add the Horizon component to" << name();
     } else if (m_using_loader) {
         components->setComponentVersion(m_loader, m_loader_version->descriptor());

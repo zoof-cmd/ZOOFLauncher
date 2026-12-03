@@ -4,6 +4,7 @@
 
 #include <QDateTime>
 #include <QJsonArray>
+#include <QList>
 #include <QString>
 
 #include <memory>
@@ -62,6 +63,17 @@ QString installedCommit();
 
 //! True when `tag` is safe as one folder name: a letter or digit, then up to 127 letters, digits, dots, underscores or hyphens.
 bool isSafeTag(const QString& tag);
+
+//! One release of the builds repository this computer can play.
+struct Release {
+    QString tag;
+    QDateTime published;  //!< UTC
+    bool verified;        //!< a Stable release (stable-*, not a prerelease)
+};
+
+//! The releases of a GitHub Releases API response array this computer can play, newest first: not drafts, with a
+//! safe tag, a publication time, the platform's asset `platformAsset` and SHA256SUMS.
+QList<Release> playableReleases(const QJsonArray& releases, const QString& platformAsset);
 
 //! Picks a release from the GitHub Releases API response array.
 //! \param releases JSON array of release objects from GitHub API (/releases?per_page=50)

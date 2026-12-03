@@ -23,6 +23,14 @@
 namespace {
 const QString sourceAsset = QStringLiteral("horizon-source.tar.gz");
 const QString prebuiltIdentity = QStringLiteral("horizon-prebuilt.json");
+
+// horizon-mixins, the tool that builds native mods with [[native.mixin]] (skins_3d and others). Horizon's build fetches
+// it from Horizon's own GitHub releases, which are gone; the mod mirror (HorizonSdkMirror) carries the build Horizon
+// pins (revision e59da9094f0c, patch 52eaeef7cac1), laid out as it goes under the build's home: native/tools/...
+// Only for Linux x86_64, and only this exact archive.
+const QString mixinsAsset = QStringLiteral("Horizon-Mixins-Linux-x64.tar.gz");
+const QString mixinsSha256 = QStringLiteral("4f3ec9d24deaa626840cdd09eb821a5173f93a299fbaaf0b26408999cbe92d81");
+const QString mixinsTool = QStringLiteral("native/tools/e59da9094f0c/patched-52eaeef7cac1/bin/horizon-mixins");
 }  // namespace
 
 HorizonNativeBuildStep::HorizonNativeBuildStep(LaunchTask* parent,
@@ -96,7 +104,7 @@ void HorizonNativeBuildStep::executeTask()
         return;
     }
     if (haveInputs()) {
-        runBuild();
+        prepareMixins();
         return;
     }
     if (m_mode == Net::Mode::Offline) {
@@ -233,9 +241,71 @@ void HorizonNativeBuildStep::unpackSdk()
         }
         FS::deletePath(m_sdkStaging);
         FS::deletePath(m_downloadDir);
-        runBuild();
+        prepareMixins();
     });
     m_extract->start();
+}
+
+void HorizonNativeBuildStep::prepareMixins()
+{
+    // Without the tool, native mods that don't use mixins still build; those that do say what is missing.
+    const QString tool = FS::PathCombine(Horizon::nativeWorkDir(), mixinsTool);
+    const QString mirror = APPLICATION->settings()->get("HorizonSdkMirror").toString().trimmed();
+    if (Horizon::platformAsset() != QLatin1String("horizon-linux-x86_64.tar.gz") || QFileInfo(tool).isFile() ||
+        m_mode == Net::Mode::Offline || mirror.isEmpty()) {
+        runBuild();
+        return;
+    }
+    m_downloadDir = FS::PathCombine(Horizon::dataRoot(), ".download", "mixins");
+    if (!FS::ensureFolderPathExists(m_downloadDir)) {
+        fail(tr("Could not create %1.").arg(m_downloadDir));
+        return;
+    }
+    setStatus(tr("Downloading horizon-mixins..."));
+    emit logLine(tr("Downloading horizon-mixins, the tool for native mods with mixins, from %1 (once)").arg(mirror), MessageLevel::Launcher);
+    const QString archive = FS::PathCombine(m_downloadDir, mixinsAsset);
+    m_job = makeShared<NetJob>(tr("horizon-mixins"), APPLICATION->network());
+    m_job->addNetAction(Net::Download::makeFile(QUrl(mirror + '/' + mixinsAsset), archive));
+    connect(m_job.get(), &Task::progress, this, &Task::setProgress);
+    connect(m_job.get(), &Task::failed, this, [this](const QString& reason) {
+        emit logLine(tr("Could not download horizon-mixins: %1. Native mods with mixins won't build.").arg(reason), MessageLevel::Warning);
+        FS::deletePath(m_downloadDir);
+        runBuild();
+    });
+    connect(m_job.get(), &Task::succeeded, this, [this, archive, tool] {
+        m_job.reset();
+        if (Horizon::sha256Of(archive) != mixinsSha256) {
+            emit logLine(tr("The mirror's horizon-mixins is not the one this launcher knows (its SHA-256 differs), so it isn't "
+                            "used. Native mods with mixins won't build."),
+                         MessageLevel::Warning);
+            FS::deletePath(m_downloadDir);
+            runBuild();
+            return;
+        }
+        // Unpacked beside the archive, then only the tool is moved into the build's home.
+        const QString staging = FS::PathCombine(m_downloadDir, "unpacked");
+        m_extract = makeShared<MMCZip::ExtractZipTask>(archive, QDir(staging));
+        connect(m_extract.get(), &Task::failed, this, [this](const QString& reason) {
+            emit logLine(tr("Could not unpack horizon-mixins: %1. Native mods with mixins won't build.").arg(reason), MessageLevel::Warning);
+            FS::deletePath(m_downloadDir);
+            runBuild();
+        });
+        connect(m_extract.get(), &Task::succeeded, this, [this, staging, tool] {
+            m_extract.reset();
+            const QString unpacked = FS::PathCombine(staging, mixinsTool);
+            FS::ensureFolderPathExists(QFileInfo(tool).absolutePath());
+            QFile::remove(tool);
+            if (!QFileInfo(unpacked).isFile() || !QFile::rename(unpacked, tool))
+                emit logLine(tr("The horizon-mixins archive holds no %1. Native mods with mixins won't build.").arg(mixinsTool),
+                             MessageLevel::Warning);
+            else
+                QFile::setPermissions(tool, QFile::permissions(tool) | QFileDevice::ExeOwner | QFileDevice::ExeGroup | QFileDevice::ExeOther);
+            FS::deletePath(m_downloadDir);
+            runBuild();
+        });
+        m_extract->start();
+    });
+    m_job->start();
 }
 
 void HorizonNativeBuildStep::runBuild()

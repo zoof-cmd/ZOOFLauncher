@@ -13,7 +13,8 @@
 class NetJob;
 
 /*!
- * Makes sure the newest Horizon build is installed and picks it for this launch.
+ * Makes sure the Horizon build this launch plays is installed: the build the instance is set to, or else its
+ * channel's newest one.
  *
  * Online, it asks the builds repository (setting HorizonBuildsRepo, GitHub Releases) for its latest release and
  * installs it when it isn't yet: the platform's archive is checked against the release's SHA256SUMS, unpacked into a
@@ -23,7 +24,8 @@ class NetJob;
 class HorizonBuildTask : public Task {
     Q_OBJECT
    public:
-    HorizonBuildTask(Horizon::LaunchContextPtr context, Net::Mode mode);
+    //! `pinned`: the release tag the instance is set to, or empty to follow the channel (HorizonChannel).
+    HorizonBuildTask(Horizon::LaunchContextPtr context, Net::Mode mode, QString pinned = {});
     ~HorizonBuildTask() override;
 
     bool canAbort() const override { return true; }
@@ -43,6 +45,7 @@ class HorizonBuildTask : public Task {
 
     Horizon::LaunchContextPtr m_context;
     Net::Mode m_mode;
+    QString m_pinned;
     shared_qobject_ptr<NetJob> m_job;
     Task::Ptr m_extract;
     QByteArray* m_releaseJson = nullptr;  // owned by the download in m_job

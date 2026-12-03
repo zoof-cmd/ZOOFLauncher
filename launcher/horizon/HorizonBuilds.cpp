@@ -156,14 +156,9 @@ bool isSafeTag(const QString& tag)
     return safe.match(tag).hasMatch();
 }
 
-QString pickRelease(const QJsonArray& releases, bool stable, const QString& platformAsset, const QDateTime& now)
+QList<Release> playableReleases(const QJsonArray& releases, const QString& platformAsset)
 {
-    struct Candidate {
-        QString tag;
-        QDateTime published;
-        bool verified;
-    };
-    QList<Candidate> candidates;
+    QList<Release> playable;
     for (const auto& value : releases) {
         const auto release = value.toObject();
         const QString tag = release.value("tag_name").toString();
@@ -178,9 +173,15 @@ QString pickRelease(const QJsonArray& releases, bool stable, const QString& plat
         const auto published = QDateTime::fromString(release.value("published_at").toString(), Qt::ISODate);
         if (!hasBuild || !hasSums || !published.isValid())
             continue;
-        candidates.append({ tag, published.toUTC(), tag.startsWith(QLatin1String("stable-")) && !release.value("prerelease").toBool() });
+        playable.append({ tag, published.toUTC(), tag.startsWith(QLatin1String("stable-")) && !release.value("prerelease").toBool() });
     }
-    std::stable_sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b) { return a.published > b.published; });
+    std::stable_sort(playable.begin(), playable.end(), [](const Release& a, const Release& b) { return a.published > b.published; });
+    return playable;
+}
+
+QString pickRelease(const QJsonArray& releases, bool stable, const QString& platformAsset, const QDateTime& now)
+{
+    const auto candidates = playableReleases(releases, platformAsset);
     if (candidates.isEmpty())
         return {};
     if (!stable)

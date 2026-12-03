@@ -25,9 +25,19 @@ QString minecraftVersion();
 //! The trait the Horizon component adds to the launch profile.
 QString trait();
 
-//! Adds the Horizon component to a profile (writes patches/<uid>.json). The caller sets net.minecraft to
-//! minecraftVersion(). Returns false when the patch file can't be written.
-bool installComponent(PackProfile* profile);
+//! The component version of an instance that follows its channel's newest build (Settings > APIs).
+QString autoBuild();
+
+//! Adds the Horizon component to a profile (writes patches/<uid>.json). `build` is a release tag the instance stays on,
+//! or empty or autoBuild() to follow the channel. The caller sets net.minecraft to minecraftVersion(). Returns false
+//! when the patch file can't be written.
+bool installComponent(PackProfile* profile, const QString& build = {});
+
+//! Switches the profile's Horizon component to `build` (as in installComponent) and reloads the profile.
+bool setBuild(PackProfile* profile, const QString& build);
+
+//! The release tag the instance stays on, or empty when it follows its channel.
+QString pinnedBuild(const MinecraftInstance* instance);
 
 //! True when the instance plays Horizon.
 bool isHorizon(const MinecraftInstance* instance);

@@ -28,6 +28,8 @@ set(CORE_SOURCES
     # Horizon (Minecraft 26.3 in Rust) support
     horizon/HorizonComponent.h
     horizon/HorizonComponent.cpp
+    horizon/HorizonVersionList.h
+    horizon/HorizonVersionList.cpp
     horizon/HorizonBuilds.h
     horizon/HorizonBuilds.cpp
     horizon/HorizonBuildTask.h

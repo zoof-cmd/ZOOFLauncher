@@ -46,6 +46,7 @@ class CustomPage;
 }
 
 class NewInstanceDialog;
+class HorizonVersionList;
 
 class CustomPage : public QWidget, public BasePage {
     Q_OBJECT
@@ -87,4 +88,5 @@ class CustomPage : public QWidget, public BasePage {
     BaseVersion::Ptr m_selectedVersion;
     BaseVersion::Ptr m_selectedLoaderVersion;
     QString m_selectedLoader;
+    HorizonVersionList* m_horizonVersions = nullptr;
 };
