@@ -101,6 +101,7 @@
 #include "horizon/HorizonBuildTask.h"
 #include "horizon/HorizonComponent.h"
 #include "horizon/HorizonGameStep.h"
+#include "horizon/HorizonNativeBuildStep.h"
 #include "horizon/HorizonPrepareStep.h"
 #include "minecraft/mod/HorizonModFolderModel.h"
 #include "java/JavaPerformance.h"
@@ -1221,10 +1222,11 @@ LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, Minecraf
     }
 
     if (horizon) {
-        // Horizon's game build, its resources prepared from the Minecraft files above, then the game itself.
+        // Horizon's game build, its resources prepared from the Minecraft files above, its native mods built, then the game.
         auto context = std::make_shared<Horizon::LaunchContext>();
         process->appendStep(makeShared<TaskStepWrapper>(pptr, makeShared<HorizonBuildTask>(context, mode)));
         process->appendStep(makeShared<HorizonPrepareStep>(pptr, this, context, mode));
+        process->appendStep(makeShared<HorizonNativeBuildStep>(pptr, this, context, mode));
         process->appendStep(makeShared<HorizonGameStep>(pptr, this, context, session, targetToJoin));
     } else {
         appendJavaGameSteps(process.get(), session, targetToJoin);

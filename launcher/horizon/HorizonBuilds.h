@@ -30,8 +30,22 @@ QString serverJarPath(const QString& minecraftVersion);
 //! The release asset with this computer's game, or empty when Horizon has no build for it.
 QString platformAsset();
 
+//! The release asset with the prebuilt game native mods compile against (horizon-sdk-<platform>.tar.gz), or empty.
+QString sdkAsset();
+//! <data>/horizon/sdk/<tag>: the unpacked prebuilt game of build <tag> (horizon-prebuilt.json inside).
+QString sdkDir(const QString& tag);
+//! <data>/horizon/source/<tag>.tar.gz: build <tag>'s source archive (horizon-source.tar.gz).
+QString sourceArchive(const QString& tag);
+//! <data>/horizon/native: horizon-native-build's home (Rust toolchain, caches, the builds with native mods).
+QString nativeWorkDir();
+
 //! The program file name of a build's tool on this platform: "horizon-client" -> "horizon-client.exe" on Windows.
 QString executableName(const QString& tool);
+
+//! The SHA-256 a SHA256SUMS listing gives for `fileName`, lowercase, or empty.
+QString expectedSha256(const QByteArray& sums, const QString& fileName);
+//! The SHA-256 of the file at `path`, lowercase hex, or empty when it can't be read.
+QString sha256Of(const QString& path);
 
 //! True when <dir> is a completely installed build (it holds .installed and horizon-client).
 bool isInstalledBuild(const QString& dir);

@@ -34,6 +34,8 @@ set(CORE_SOURCES
     horizon/HorizonBuildTask.cpp
     horizon/HorizonPrepareStep.h
     horizon/HorizonPrepareStep.cpp
+    horizon/HorizonNativeBuildStep.h
+    horizon/HorizonNativeBuildStep.cpp
     horizon/HorizonProcessStep.h
     horizon/HorizonProcessStep.cpp
     horizon/HorizonModFiles.h

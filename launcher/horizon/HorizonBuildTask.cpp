@@ -20,29 +20,6 @@
 
 namespace {
 
-//! The SHA-256 SHA256SUMS lists for `fileName`, lowercase, or empty.
-QString expectedSha256(const QByteArray& sums, const QString& fileName)
-{
-    static const QRegularExpression line(QStringLiteral("^([0-9a-fA-F]{64})\\s+\\*?(.+)$"));
-    for (const auto& raw : sums.split('\n')) {
-        const auto match = line.match(QString::fromUtf8(raw).trimmed());
-        if (match.hasMatch() && match.captured(2).trimmed() == fileName)
-            return match.captured(1).toLower();
-    }
-    return {};
-}
-
-QString sha256Of(const QString& path)
-{
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
-        return {};
-    QCryptographicHash hash(QCryptographicHash::Sha256);
-    if (!hash.addData(&file))
-        return {};
-    return QString::fromLatin1(hash.result().toHex());
-}
-
 //! A release tag that is safe as one folder name.
 bool isSafeTag(const QString& tag)
 {
@@ -152,9 +129,9 @@ void HorizonBuildTask::downloadsFinished()
         fail(tr("Could not read the checksums of Horizon %1.").arg(m_tag));
         return;
     }
-    const QString expected = expectedSha256(sumsFile.readAll(), assetName);
+    const QString expected = Horizon::expectedSha256(sumsFile.readAll(), assetName);
     sumsFile.close();
-    const QString actual = sha256Of(archive);
+    const QString actual = Horizon::sha256Of(archive);
     if (expected.isEmpty() || actual != expected) {
         FS::deletePath(m_downloadDir);
         fail(tr("The download of Horizon %1 is damaged: its SHA-256 doesn't match SHA256SUMS.").arg(m_tag));
