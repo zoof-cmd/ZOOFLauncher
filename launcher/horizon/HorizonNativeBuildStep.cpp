@@ -14,7 +14,6 @@
 #include "Application.h"
 #include "FileSystem.h"
 #include "archive/ExtractZipTask.h"
-#include "java/JavaUtils.h"
 #include "horizon/HorizonModFiles.h"
 #include "horizon/HorizonModManifest.h"
 #include "minecraft/MinecraftInstance.h"
@@ -22,6 +21,11 @@
 #include "net/Download.h"
 #include "net/NetJob.h"
 #include "settings/SettingsObject.h"
+
+#ifdef Q_OS_LINUX
+// After the rest: on Windows it brings windows.h, whose macros break other headers.
+#include "java/JavaUtils.h"
+#endif
 
 namespace {
 const QString sourceAsset = QStringLiteral("horizon-source.tar.gz");
@@ -51,6 +55,7 @@ MixinsArchive mixinsArchive()
     return {};
 }
 
+#ifdef Q_OS_LINUX
 //! On NixOS, the system's development files a Linux native build needs (pkg-config, ALSA's and libudev's) are visible
 //! only inside a shell that provides them, as Horizon's build says: the nix-shell to run the build in, or empty.
 QString nixShell()
@@ -74,6 +79,7 @@ QString shellQuoted(QString text)
 {
     return '\'' + text.replace('\'', QStringLiteral("'\\''")) + '\'';
 }
+#endif
 }  // namespace
 
 HorizonNativeBuildStep::HorizonNativeBuildStep(LaunchTask* parent,
@@ -396,6 +402,7 @@ void HorizonNativeBuildStep::runBuild()
         if (error == QProcess::FailedToStart)
             fail(tr("Could not start %1: %2").arg(program(), m_process->errorString()));
     });
+#ifdef Q_OS_LINUX
     if (const QString shell = nixShell(); !shell.isEmpty()) {
         // Run inside `nix-shell -p`, whose setup puts the packages' pkg-config files on PKG_CONFIG_PATH. Without the
         // AppImage's libraries on LD_LIBRARY_PATH, which would break Nix's programs.
@@ -414,6 +421,7 @@ void HorizonNativeBuildStep::runBuild()
         m_process->start(shell, shellArgs);
         return;
     }
+#endif
     m_process->start(program(), args);
 }
 
