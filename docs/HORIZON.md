@@ -109,10 +109,11 @@ horizon-native-build --build <сборка игры> --resources <ресурсы
 
 Моды с `[[native.mixin]]` (в каталоге — `uses_mixins`, например `skins_3d`) сборка Horizon собирает утилитой
 `horizon-mixins`, которую сама качает с релизов `horizon-rust/horizon`, — их больше нет. Поэтому перед сборкой
-`HorizonNativeBuildStep::prepareMixins` один раз качает `Horizon-Mixins-Linux-x64.tar.gz` с зеркала
-(`HorizonSdkMirror`), сверяет с зашитым SHA-256 и кладёт `native/tools/e59da9094f0c/patched-52eaeef7cac1/bin/horizon-mixins`
+`HorizonNativeBuildStep::prepareMixins` один раз качает с зеркала (`HorizonSdkMirror`) `Horizon-Mixins-Linux-x64.tar.gz` или
+`Horizon-Mixins-Windows-x64.zip`, сверяет с зашитым SHA-256 и кладёт `native/tools/e59da9094f0c/patched-52eaeef7cac1/bin/horizon-mixins`(`.exe`)
 в `<data>/horizon/native` — туда, где сборка ищет утилиту своего пина (ревизия `e59da9094f0c`, патч `52eaeef7cac1`).
-Только Linux x86_64. Если архив не скачался или он другой, в лог пишется предупреждение, моды без mixins всё равно
+Linux x86_64 и Windows x64; на Windows — только если путь к данным лаунчера из ASCII без пробелов (иначе сборка
+Horizon переносит свой дом в ProgramData). Если архив не скачался или он другой, в лог пишется предупреждение, моды без mixins всё равно
 собираются, а моды с mixins падают с ошибкой сборки.
 
 ### Когда запуск падает

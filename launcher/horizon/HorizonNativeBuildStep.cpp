@@ -8,6 +8,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 
 #include "Application.h"
 #include "FileSystem.h"
@@ -26,11 +27,27 @@ const QString prebuiltIdentity = QStringLiteral("horizon-prebuilt.json");
 
 // horizon-mixins, the tool that builds native mods with [[native.mixin]] (skins_3d and others). Horizon's build fetches
 // it from Horizon's own GitHub releases, which are gone; the mod mirror (HorizonSdkMirror) carries the build Horizon
-// pins (revision e59da9094f0c, patch 52eaeef7cac1), laid out as it goes under the build's home: native/tools/...
-// Only for Linux x86_64, and only this exact archive.
-const QString mixinsAsset = QStringLiteral("Horizon-Mixins-Linux-x64.tar.gz");
-const QString mixinsSha256 = QStringLiteral("4f3ec9d24deaa626840cdd09eb821a5173f93a299fbaaf0b26408999cbe92d81");
+// pins (revision e59da9094f0c, patch 52eaeef7cac1). Only these exact archives, for Linux x86_64 and Windows x64.
+struct MixinsArchive {
+    QString asset;   //!< on the mirror
+    QString sha256;  //!< of the asset
+    QString inside;  //!< the tool's path inside the archive
+};
+//! Where the build looks for the tool of its pin, under its home.
 const QString mixinsTool = QStringLiteral("native/tools/e59da9094f0c/patched-52eaeef7cac1/bin/horizon-mixins");
+
+//! The mirror's archive for this computer, or none (empty asset).
+MixinsArchive mixinsArchive()
+{
+    const QString platform = Horizon::platformAsset();
+    if (platform == QLatin1String("horizon-linux-x86_64.tar.gz"))
+        return { QStringLiteral("Horizon-Mixins-Linux-x64.tar.gz"),
+                 QStringLiteral("4f3ec9d24deaa626840cdd09eb821a5173f93a299fbaaf0b26408999cbe92d81"), mixinsTool };
+    if (platform == QLatin1String("horizon-windows-x64.zip"))
+        return { QStringLiteral("Horizon-Mixins-Windows-x64.zip"),
+                 QStringLiteral("f1dac4d9d4d64dc7f70e5eaacf763dd37ff1086d023267862257360cc7d9d038"), QStringLiteral("horizon-mixins.exe") };
+    return {};
+}
 }  // namespace
 
 HorizonNativeBuildStep::HorizonNativeBuildStep(LaunchTask* parent,
@@ -252,13 +269,25 @@ void HorizonNativeBuildStep::unpackSdk()
 void HorizonNativeBuildStep::prepareMixins()
 {
     // Without the tool, native mods that don't use mixins still build; those that do say what is missing.
-    const QString tool = FS::PathCombine(Horizon::nativeWorkDir(), mixinsTool);
+    const MixinsArchive source = mixinsArchive();
+    const QString tool = FS::PathCombine(Horizon::nativeWorkDir(), Horizon::executableName(mixinsTool));
     const QString mirror = APPLICATION->settings()->get("HorizonSdkMirror").toString().trimmed();
-    if (Horizon::platformAsset() != QLatin1String("horizon-linux-x86_64.tar.gz") || QFileInfo(tool).isFile() ||
-        m_mode == Net::Mode::Offline || mirror.isEmpty()) {
+    if (source.asset.isEmpty() || QFileInfo(tool).isFile() || m_mode == Net::Mode::Offline || mirror.isEmpty()) {
         runBuild();
         return;
     }
+#ifdef Q_OS_WIN
+    // On Windows the build moves its home to an ASCII folder of ProgramData when this one has other letters or spaces,
+    // and looks for the tool there; this launcher doesn't follow it.
+    static const QRegularExpression toolSafe(QStringLiteral("^[\\x21-\\x7e]+$"));
+    if (!toolSafe.match(Horizon::nativeWorkDir()).hasMatch()) {
+        emit logLine(tr("The launcher's data folder has letters other than English or spaces, so horizon-mixins isn't put "
+                        "in place. Native mods with mixins won't build."),
+                     MessageLevel::Warning);
+        runBuild();
+        return;
+    }
+#endif
     m_downloadDir = FS::PathCombine(Horizon::dataRoot(), ".download", "mixins");
     if (!FS::ensureFolderPathExists(m_downloadDir)) {
         fail(tr("Could not create %1.").arg(m_downloadDir));
@@ -266,9 +295,9 @@ void HorizonNativeBuildStep::prepareMixins()
     }
     setStatus(tr("Downloading horizon-mixins..."));
     emit logLine(tr("Downloading horizon-mixins, the tool for native mods with mixins, from %1 (once)").arg(mirror), MessageLevel::Launcher);
-    const QString archive = FS::PathCombine(m_downloadDir, mixinsAsset);
+    const QString archive = FS::PathCombine(m_downloadDir, source.asset);
     m_job = makeShared<NetJob>(tr("horizon-mixins"), APPLICATION->network());
-    m_job->addNetAction(Net::Download::makeFile(QUrl(mirror + '/' + mixinsAsset), archive));
+    m_job->addNetAction(Net::Download::makeFile(QUrl(mirror + '/' + source.asset), archive));
     connect(m_job.get(), &Task::progress, this, &Task::setProgress);
     connect(m_job.get(), &Task::failed, this, [this](const QString& reason) {
         emit logLine(tr("Could not download horizon-mixins: %1. Native mods with mixins won't build.").arg(reason), MessageLevel::Warning);
@@ -276,9 +305,9 @@ void HorizonNativeBuildStep::prepareMixins()
         m_downloadDir.clear();
         runBuild();
     });
-    connect(m_job.get(), &Task::succeeded, this, [this, archive, tool] {
+    connect(m_job.get(), &Task::succeeded, this, [this, archive, tool, source] {
         m_job.reset();
-        if (Horizon::sha256Of(archive) != mixinsSha256) {
+        if (Horizon::sha256Of(archive) != source.sha256) {
             emit logLine(tr("The mirror's horizon-mixins is not the one this launcher knows (its SHA-256 differs), so it isn't "
                             "used. Native mods with mixins won't build."),
                          MessageLevel::Warning);
@@ -296,13 +325,13 @@ void HorizonNativeBuildStep::prepareMixins()
             m_downloadDir.clear();
             runBuild();
         });
-        connect(m_extract.get(), &Task::succeeded, this, [this, staging, tool] {
+        connect(m_extract.get(), &Task::succeeded, this, [this, staging, tool, source] {
             m_extract.reset();
-            const QString unpacked = FS::PathCombine(staging, mixinsTool);
+            const QString unpacked = FS::PathCombine(staging, source.inside);
             FS::ensureFolderPathExists(QFileInfo(tool).absolutePath());
             QFile::remove(tool);
             if (!QFileInfo(unpacked).isFile() || !QFile::rename(unpacked, tool))
-                emit logLine(tr("The horizon-mixins archive holds no %1. Native mods with mixins won't build.").arg(mixinsTool),
+                emit logLine(tr("The horizon-mixins archive holds no %1. Native mods with mixins won't build.").arg(source.inside),
                              MessageLevel::Warning);
             else
                 QFile::setPermissions(tool, QFile::permissions(tool) | QFileDevice::ExeOwner | QFileDevice::ExeGroup | QFileDevice::ExeOther);
