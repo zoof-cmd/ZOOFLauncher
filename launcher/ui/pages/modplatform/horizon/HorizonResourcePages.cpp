@@ -19,6 +19,13 @@ HorizonModPage::HorizonModPage(ModDownloadDialog* dialog, BaseInstance& instance
 
     addSortings();
 
+    // Show the refresh button for Horizon's index; it clears the cache and re-searches.
+    m_ui->refreshIndexButton->setVisible(true);
+    connect(m_ui->refreshIndexButton, &QPushButton::clicked, this, [this] {
+        HorizonMirrorAPI::clearCache();
+        triggerSearch();
+    });
+
     connect(m_ui->sortByBox, &QComboBox::currentIndexChanged, this, &HorizonModPage::triggerSearch);
     connect(m_ui->packView->selectionModel(), &QItemSelectionModel::currentChanged, this, &HorizonModPage::onSelectionChanged);
     connect(m_ui->versionSelectionBox, &QComboBox::currentIndexChanged, this, &HorizonModPage::onVersionSelectionChanged);
@@ -40,6 +47,12 @@ HorizonResourcePackPage::HorizonResourcePackPage(ResourcePackDownloadDialog* dia
 
     addSortings();
 
+    m_ui->refreshIndexButton->setVisible(true);
+    connect(m_ui->refreshIndexButton, &QPushButton::clicked, this, [this] {
+        HorizonMirrorAPI::clearCache();
+        triggerSearch();
+    });
+
     connect(m_ui->sortByBox, &QComboBox::currentIndexChanged, this, &HorizonResourcePackPage::triggerSearch);
     connect(m_ui->packView->selectionModel(), &QItemSelectionModel::currentChanged, this, &HorizonResourcePackPage::onSelectionChanged);
     connect(m_ui->versionSelectionBox, &QComboBox::currentIndexChanged, this, &HorizonResourcePackPage::onVersionSelectionChanged);
@@ -55,6 +68,12 @@ HorizonShaderPackPage::HorizonShaderPackPage(ShaderPackDownloadDialog* dialog, B
     m_ui->packView->setModel(m_model);
 
     addSortings();
+
+    m_ui->refreshIndexButton->setVisible(true);
+    connect(m_ui->refreshIndexButton, &QPushButton::clicked, this, [this] {
+        HorizonMirrorAPI::clearCache();
+        triggerSearch();
+    });
 
     connect(m_ui->sortByBox, &QComboBox::currentIndexChanged, this, &HorizonShaderPackPage::triggerSearch);
     connect(m_ui->packView->selectionModel(), &QItemSelectionModel::currentChanged, this, &HorizonShaderPackPage::onSelectionChanged);

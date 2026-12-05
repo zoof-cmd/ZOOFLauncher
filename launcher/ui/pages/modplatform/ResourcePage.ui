@@ -23,6 +23,19 @@
      <item>
       <widget class="QLineEdit" name="searchEdit"/>
      </item>
+     <item>
+      <widget class="QPushButton" name="refreshIndexButton">
+       <property name="text">
+        <string>Refresh index</string>
+       </property>
+       <property name="toolTip">
+        <string>Re-download the mod index from the source</string>
+       </property>
+       <property name="visible">
+        <bool>false</bool>
+       </property>
+      </widget>
+     </item>
     </layout>
    </item>
    <item>
