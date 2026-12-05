@@ -170,6 +170,10 @@ Windows ARM64 сборок Horizon у нас нет.
 для Java к Horizon не подходят); в окнах ресурспаков и шейдеров он идёт первым рядом с Modrinth и CurseForge.
 Файл сверяется с SHA-256 из индекса.
 
+**Обновление индекса.** В окнах загрузки модов, ресурспаков и шейдеров Horizon есть кнопка «Refresh index».
+Она сбрасывает кэш `HorizonMirrorAPI` и повторно скачивает индекс с текущего URL из настроек. URL меняется в
+«Настройки → API → Horizon mod index».
+
 ## Настройки
 
 «Настройки → API → Horizon»: репозиторий сборок (`HorizonBuildsRepo`), канал сборок (`HorizonChannel`: Stable или
