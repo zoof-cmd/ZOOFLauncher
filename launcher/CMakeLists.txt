@@ -554,6 +554,10 @@ set(API_SOURCES
     modplatform/flame/FlameAPI.cpp
     modplatform/modrinth/ModrinthAPI.h
     modplatform/modrinth/ModrinthAPI.cpp
+    modplatform/horizon/CustomModSourceAPI.h
+    modplatform/horizon/CustomModSourceAPI.cpp
+    modplatform/horizon/HorizonCheckUpdate.h
+    modplatform/horizon/HorizonCheckUpdate.cpp
     modplatform/horizon/HorizonMirrorAPI.h
     modplatform/horizon/HorizonMirrorAPI.cpp
     modplatform/helpers/HashUtils.h

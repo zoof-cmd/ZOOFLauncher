@@ -41,6 +41,7 @@
 
 #include <QFileDialog>
 #include <QMessageBox>
+#include <QPlainTextEdit>
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTabBar>
@@ -226,6 +227,9 @@ void APIPage::loadSettings()
         const int index = ui->horizonChannel->findData(s->get("HorizonChannel").toString());
         ui->horizonChannel->setCurrentIndex(index < 0 ? 0 : index);
     }
+
+    // Custom mod sources (one URL per line)
+    ui->horizonCustomModSources->setPlainText(s->get("HorizonCustomModSources").toStringList().join('\n'));
 }
 
 void APIPage::applySettings()
@@ -289,6 +293,15 @@ void APIPage::applySettings()
     }
 
     s->set("HorizonChannel", ui->horizonChannel->currentData().toString());
+
+    // Custom mod sources: split by newlines, trim, filter empty
+    QStringList sources;
+    for (const auto& line : ui->horizonCustomModSources->toPlainText().split('\n', Qt::SkipEmptyParts)) {
+        const QString trimmed = line.trimmed();
+        if (!trimmed.isEmpty())
+            sources.append(trimmed);
+    }
+    s->set("HorizonCustomModSources", sources);
 }
 
 bool APIPage::apply()

@@ -642,6 +642,27 @@
             </widget>
            </item>
            <item row="3" column="0">
+            <widget class="QLabel" name="horizonCustomSourcesLabel">
+             <property name="text">
+              <string>Custom mod sources (one per line)</string>
+             </property>
+             <property name="buddy">
+              <cstring>horizonCustomModSources</cstring>
+             </property>
+            </widget>
+           </item>
+           <item row="3" column="1">
+            <widget class="QPlainTextEdit" name="horizonCustomModSources">
+             <property name="placeholderText">
+              <string notr="true">https://example.com/mods/index.json
+https://github.com/user/repo/releases/latest/download/index.json</string>
+             </property>
+             <property name="maximumHeight">
+              <number>80</number>
+             </property>
+            </widget>
+           </item>
+           <item row="4" column="0">
             <widget class="QLabel" name="horizonSdkMirrorLabel">
              <property name="text">
               <string>Native mod SDK mirror</string>
@@ -651,14 +672,14 @@
              </property>
             </widget>
            </item>
-           <item row="3" column="1">
+           <item row="4" column="1">
             <widget class="QLineEdit" name="horizonSdkMirror">
              <property name="placeholderText">
               <string notr="true">https://horizon-mirror.nikitagrimm.de</string>
              </property>
             </widget>
            </item>
-           <item row="4" column="0" colspan="2">
+           <item row="5" column="0" colspan="2">
             <widget class="QLabel" name="horizonNote">
              <property name="text">
               <string>Leave a field empty to use the default.</string>

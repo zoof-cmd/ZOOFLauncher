@@ -32,6 +32,30 @@ static inline QString metaEntryBase()
 }
 }  // namespace HorizonMirror
 
+//! Custom mod sources from user-configured URLs.
+namespace CustomModSource {
+static inline QString displayName()
+{
+    return "Custom sources";
+}
+static inline QIcon icon()
+{
+    return QIcon::fromTheme("folder-download");
+}
+static inline QString id()
+{
+    return "custom-mod-source";
+}
+static inline QString debugName()
+{
+    return "CustomModSource";
+}
+static inline QString metaEntryBase()
+{
+    return "CustomModSource";
+}
+}  // namespace CustomModSource
+
 class HorizonModPage : public ModPage {
     Q_OBJECT
    public:
@@ -47,6 +71,26 @@ class HorizonModPage : public ModPage {
     inline auto id() const -> QString override { return HorizonMirror::id(); }
     inline auto debugName() const -> QString override { return HorizonMirror::debugName(); }
     inline auto metaEntryBase() const -> QString override { return HorizonMirror::metaEntryBase(); }
+    inline auto helpPage() const -> QString override { return ""; }
+
+    std::unique_ptr<ModFilterWidget> createFilterWidget() override;
+};
+
+class CustomModSourcePage : public ModPage {
+    Q_OBJECT
+   public:
+    static CustomModSourcePage* create(ModDownloadDialog* dialog, BaseInstance& instance) { return ModPage::create<CustomModSourcePage>(dialog, instance); }
+
+    CustomModSourcePage(ModDownloadDialog* dialog, BaseInstance& instance);
+    ~CustomModSourcePage() override = default;
+
+    bool shouldDisplay() const override { return true; }
+
+    inline auto displayName() const -> QString override { return CustomModSource::displayName(); }
+    inline auto icon() const -> QIcon override { return CustomModSource::icon(); }
+    inline auto id() const -> QString override { return CustomModSource::id(); }
+    inline auto debugName() const -> QString override { return CustomModSource::debugName(); }
+    inline auto metaEntryBase() const -> QString override { return CustomModSource::metaEntryBase(); }
     inline auto helpPage() const -> QString override { return ""; }
 
     std::unique_ptr<ModFilterWidget> createFilterWidget() override;

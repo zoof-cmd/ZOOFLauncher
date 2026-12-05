@@ -20,6 +20,7 @@
 
 #include "modplatform/EnsureMetadataTask.h"
 #include "modplatform/flame/FlameCheckUpdate.h"
+#include "modplatform/horizon/HorizonCheckUpdate.h"
 #include "modplatform/modrinth/ModrinthCheckUpdate.h"
 
 #include <QClipboard>
@@ -111,6 +112,15 @@ void ResourceUpdateDialog::checkCandidates()
         checkTask.addTask(m_flameCheckTask);
     }
 
+    if (!m_horizonToUpdate.empty()) {
+        m_horizonCheckTask.reset(new HorizonCheckUpdate(m_horizonToUpdate, versions, m_loadersList, m_resourceModel));
+        connect(m_horizonCheckTask.get(), &CheckUpdateTask::checkFailed, this,
+                [this](Resource* resource, const QString& reason, const QUrl& recoverUrl) {
+                    m_failedCheckUpdate.append({ resource, reason, recoverUrl });
+                });
+        checkTask.addTask(m_horizonCheckTask);
+    }
+
     connect(&checkTask, &Task::failed, this,
             [this](const QString& reason) { CustomMessageBox::selectable(this, tr("Error"), reason, QMessageBox::Critical)->exec(); });
 
@@ -158,6 +168,17 @@ void ResourceUpdateDialog::checkCandidates()
             m_tasks.insert(updatable.name, updatable.download);
         }
         selectedVers.append(m_flameCheckTask->getDependencies());
+    }
+
+    // Add found updates for Horizon
+    if (m_horizonCheckTask) {
+        auto horizonUpdates = m_horizonCheckTask->getUpdates();
+        for (auto& updatable : horizonUpdates) {
+            qDebug() << QString("Mod %1 has an update available!").arg(updatable.name);
+
+            appendResource(updatable);
+            m_tasks.insert(updatable.name, updatable.download);
+        }
     }
 
     // Report failed update checking
@@ -414,7 +435,8 @@ void ResourceUpdateDialog::onMetadataEnsured(Resource* resource)
             m_flameToUpdate.push_back(resource);
             break;
         case ModPlatform::ResourceProvider::HORIZON:
-            break;  // Horizon's mod index has no update checks
+            m_horizonToUpdate.push_back(resource);
+            break;
     }
 }
 

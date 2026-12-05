@@ -337,6 +337,12 @@ QList<BasePage*> ModDownloadDialog::getPages()
         page->setSuppressInitialSearch(m_suppressInitialSearch);
         pages.append(page);
     }
+    // Custom mod sources from user-configured URLs
+    if (loaders & ModPlatform::Horizon && !APPLICATION->settings()->get("HorizonCustomModSources").toStringList().isEmpty()) {
+        auto* page = CustomModSourcePage::create(this, *m_instance);
+        page->setSuppressInitialSearch(m_suppressInitialSearch);
+        pages.append(page);
+    }
     if (APPLICATION->capabilities() & Application::SupportsFlame && FlameAPI::validateModLoaders(loaders)) {
         auto* page = FlameModPage::create(this, *m_instance);
         page->setSuppressInitialSearch(m_suppressInitialSearch);
