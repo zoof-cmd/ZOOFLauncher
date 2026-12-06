@@ -48,15 +48,16 @@ CustomTheme::CustomTheme(ITheme* baseTheme, QFileInfo& fileInfo, bool isManifest
     if (isManifest) {
         m_id = fileInfo.dir().dirName();
 
-        QString path = FS::PathCombine("themes", m_id);
+        const bool embedded = fileInfo.filePath().startsWith(":/");
+        QString path = fileInfo.dir().path();
         QString pathResources = FS::PathCombine("themes", m_id, "resources");
 
-        if (!FS::ensureFolderPathExists(path)) {
+        if (!embedded && !FS::ensureFolderPathExists(path)) {
             themeWarningLog() << "Theme directory for" << m_id << "could not be created. This theme might be invalid";
             return;
         }
 
-        if (!FS::ensureFolderPathExists(pathResources)) {
+        if (!embedded && !FS::ensureFolderPathExists(pathResources)) {
             themeWarningLog() << "Resources directory for" << m_id << "could not be created";
         }
 
@@ -84,6 +85,8 @@ CustomTheme::CustomTheme(ITheme* baseTheme, QFileInfo& fileInfo, bool isManifest
             try {
                 // TODO: validate qss?
                 m_styleSheet = QString::fromUtf8(FS::read(qssFilePath));
+                if (embedded)
+                    m_styleSheet.replace("url(themes/", "url(:/themes/");
             } catch (const Exception& e) {
                 themeWarningLog() << "Couldn't load qss:" << e.cause() << "from" << qssFilePath;
                 return;

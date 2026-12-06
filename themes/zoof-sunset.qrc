@@ -1,0 +1,14 @@
+<RCC>
+  <qresource prefix="/themes/zoof-sunset">
+    <file alias="theme.json">zoof-sunset/theme.json</file>
+    <file alias="themeStyle.css">zoof-sunset/themeStyle.css</file>
+    <file alias="resources/library.png">zoof-sunset/resources/library.png</file>
+    <file alias="resources/stone.png">zoof-sunset/resources/stone.png</file>
+    <file alias="ZoofPixel.ttf">zoof-sunset/fonts/ZoofPixel.ttf</file>
+    <file alias="OFL.txt">zoof-sunset/fonts/OFL.txt</file>
+  </qresource>
+  <qresource prefix="/icons/zoof-sunset">
+    <file alias="index.theme">../iconthemes/zoof-sunset/index.theme</file>
+    <file alias="scalable/viewfolder.svg">../iconthemes/zoof-sunset/scalable/viewfolder.svg</file>
+  </qresource>
+</RCC>

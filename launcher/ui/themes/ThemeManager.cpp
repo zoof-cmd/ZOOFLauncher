@@ -35,8 +35,12 @@
 #include "Application.h"
 #include "settings/SettingsObject.h"
 
+#include <QFontDatabase>
+
 ThemeManager::ThemeManager()
 {
+    if (QFontDatabase::addApplicationFont(":/themes/zoof-sunset/ZoofPixel.ttf") < 0)
+        themeWarningLog() << "Could not load bundled Zoof Pixel font";
     QIcon::setFallbackThemeName(QIcon::themeName());
     QIcon::setThemeSearchPaths(QIcon::themeSearchPaths() << m_iconThemeFolder.path());
 
@@ -102,7 +106,7 @@ void ThemeManager::initializeIcons()
     // set icon theme search path!
     themeDebugLog() << "<> Initializing Icon Themes";
 
-    for (const QString& id : builtinIcons) {
+    for (const QString& id : builtinIcons + QStringList{QStringLiteral("zoof-sunset")}) {
         IconTheme theme(id, QString(":/icons/%1").arg(id));
         if (!theme.load()) {
             themeWarningLog() << "Couldn't load built-in icon theme" << id;
@@ -138,6 +142,8 @@ void ThemeManager::initializeWidgets()
     auto darkThemeId = addTheme(std::make_unique<DarkTheme>());
     themeDebugLog() << "Loading Built-in Theme:" << darkThemeId;
     themeDebugLog() << "Loading Built-in Theme:" << addTheme(std::make_unique<BrightTheme>());
+    QFileInfo sunset(":/themes/zoof-sunset/theme.json");
+    addTheme(std::make_unique<CustomTheme>(getTheme(darkThemeId), sunset, true));
 
     themeDebugLog() << "<> Initializing System Widget Themes";
     QStringList styles = QStyleFactory::keys();
