@@ -203,8 +203,11 @@ void ListViewDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opti
 
     // draw background
     {
-        // FIXME: unused
-        // QSize textSize = viewItemTextSize ( &opt );
+        // Let widget themes paint the tile without replacing the instance icon, badges or label.
+        QStyleOptionViewItem tile(opt);
+        tile.rect.adjust(1, 1, -1, -1);
+        tile.showDecorationSelected = false;
+        style->drawPrimitive(QStyle::PE_PanelItemViewItem, &tile, painter, opt.widget);
         drawSelectionRect(painter, opt, textHighlightRect);
         /*
         QPalette::ColorGroup cg;

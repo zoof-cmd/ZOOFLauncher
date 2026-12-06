@@ -178,6 +178,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         ui->instanceToolBar->insertWidgetBefore(ui->actionLaunchInstance, renameButton);
 
         ui->instanceToolBar->insertSeparator(ui->actionLaunchInstance);
+        if (auto* launchButton = ui->instanceToolBar->widgetForAction(ui->actionLaunchInstance))
+            launchButton->setObjectName(QStringLiteral("launchInstanceButton"));
 
         // restore the instance toolbar settings
         auto const setting_name = QString("WideBarVisibility_%1").arg(ui->instanceToolBar->objectName());

@@ -1,0 +1,10 @@
+[Icon Theme]
+Name=Аметистовый закат
+Inherits=pe_light
+Directories=scalable
+
+[scalable]
+Size=32
+MinSize=16
+MaxSize=128
+Type=Scalable

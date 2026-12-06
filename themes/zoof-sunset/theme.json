@@ -1,0 +1,12 @@
+{
+  "name": "Аметистовый закат",
+  "widgets": "Fusion",
+  "colors": {
+    "Window": "#251e30", "WindowText": "#f7f3ff", "Base": "#17131f",
+    "AlternateBase": "#2f2639", "Text": "#f7f3ff", "Button": "#352a40",
+    "ButtonText": "#f7f3ff", "BrightText": "#ffffff", "Link": "#dab8ff",
+    "ToolTipBase": "#30263d", "ToolTipText": "#ffffff",
+    "Highlight": "#7332a0", "HighlightedText": "#ffffff",
+    "fadeColor": "#312b38", "fadeAmount": 0.45
+  }
+}
