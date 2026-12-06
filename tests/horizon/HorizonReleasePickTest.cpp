@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include <QDateTime>
+#include <QFile>
+#include <QTemporaryDir>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QTest>
@@ -38,6 +40,19 @@ class HorizonReleasePickTest : public QObject {
     Q_OBJECT
 
 private slots:
+    void test_base_and_native_build_requirements() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QFile marker(dir.filePath(".installed"));
+        QFile client(dir.filePath(Horizon::executableName("horizon-client")));
+        QFile prepare(dir.filePath(Horizon::executableName("horizon-prepare")));
+        QVERIFY(marker.open(QIODevice::WriteOnly));
+        QVERIFY(client.open(QIODevice::WriteOnly));
+        QVERIFY(Horizon::isInstalledBuild(dir.path()));
+        QVERIFY(!Horizon::isInstalledBaseBuild(dir.path()));
+        QVERIFY(prepare.open(QIODevice::WriteOnly));
+        QVERIFY(Horizon::isInstalledBaseBuild(dir.path()));
+    }
     void test_nightly_picks_newest();
     void test_stable_prefers_verified_over_newer_nightly();
     void test_stable_prerelease_not_verified();

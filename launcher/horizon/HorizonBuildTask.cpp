@@ -46,7 +46,7 @@ void HorizonBuildTask::executeTask()
         return;
     }
     // An instance set to one build plays it as soon as it is installed, without asking the repository.
-    if (!m_pinned.isEmpty() && Horizon::isInstalledBuild(Horizon::buildDir(m_pinned))) {
+    if (!m_pinned.isEmpty() && Horizon::isInstalledBaseBuild(Horizon::buildDir(m_pinned))) {
         finishWith(m_pinned);
         return;
     }
@@ -103,7 +103,7 @@ void HorizonBuildTask::releaseFetched()
     for (const auto& value : releases)
         if (value.toObject().value("tag_name").toString() == m_tag)
             release = value.toObject();
-    if (Horizon::isInstalledBuild(Horizon::buildDir(m_tag))) {
+    if (Horizon::isInstalledBaseBuild(Horizon::buildDir(m_tag))) {
         finishWith(m_tag);
         return;
     }
@@ -239,8 +239,13 @@ void HorizonBuildTask::useInstalled(const QString& reason)
 
 void HorizonBuildTask::finishWith(const QString& tag)
 {
+    const QString dir = Horizon::buildDir(tag);
+    if (!Horizon::isInstalledBaseBuild(dir)) {
+        fail(tr("The selected Horizon build %1 is missing or incomplete in %2.").arg(tag, dir));
+        return;
+    }
     m_context->buildTag = tag;
-    m_context->gameBuild = Horizon::buildDir(tag);
+    m_context->gameBuild = dir;
     m_context->resources = Horizon::resourcesDir(tag);
     setStatus(tr("Horizon %1").arg(tag));
     emitSucceeded();

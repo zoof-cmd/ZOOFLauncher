@@ -121,13 +121,18 @@ bool isInstalledBuild(const QString& dir)
     return QFileInfo(build.filePath(".installed")).isFile() && QFileInfo(build.filePath(executableName("horizon-client"))).isFile();
 }
 
+bool isInstalledBaseBuild(const QString& dir)
+{
+    return isInstalledBuild(dir) && QFileInfo(QDir(dir).filePath(executableName("horizon-prepare"))).isFile();
+}
+
 QStringList installedBuilds()
 {
     static const QRegularExpression dated(QStringLiteral("^(?:nightly|stable)-(\\d{4}-\\d{2}-\\d{2})"));
     const QDir builds(buildsRoot());
     QList<std::pair<QString, QString>> keyed;  // sort key, tag
     for (const auto& tag : builds.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-        if (!isInstalledBuild(builds.filePath(tag)))
+        if (!isInstalledBaseBuild(builds.filePath(tag)))
             continue;
         // Nightly and Stable builds sort by their date, then by when they were installed; other tags (test-<branch>-<sha>)
         // by the day they were installed, as if built then, rather than as older than every dated build.

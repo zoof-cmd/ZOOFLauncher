@@ -55,6 +55,9 @@ QString sha256Of(const QString& path);
 //! True when <dir> is a completely installed build (it holds .installed and horizon-client).
 bool isInstalledBuild(const QString& dir);
 
+//! A release used for preparation also needs its own horizon-prepare (a native mod build does not).
+bool isInstalledBaseBuild(const QString& dir);
+
 //! The tags of the completely installed builds, newest first. Tags of Nightly and Stable builds
 //! (nightly-YYYY-MM-DD-<sha>, stable-...) sort by date, then install time; other tags only by install time.
 QStringList installedBuilds();
