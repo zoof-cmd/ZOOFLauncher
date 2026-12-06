@@ -134,6 +134,9 @@ QString Config::versionString() const
 
 QString Config::printableVersionString() const
 {
+    const QString releaseTag = QStringLiteral("@Launcher_RELEASE_TAG@");
+    if (!releaseTag.isEmpty())
+        return releaseTag;
     QString vstr = versionString();
 
     // If the build is not a main release, append the channel

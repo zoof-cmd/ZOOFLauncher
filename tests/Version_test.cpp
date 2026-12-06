@@ -76,6 +76,8 @@ class VersionTest : public QObject {
                                                 << "1.41" << false << false;
         QTest::newRow("greaterThan, snapshot") << "1.20.2-rc2"
                                                << "1.20.1" << false << false;
+        QTest::newRow("Zoof release revision") << "11.1.2-zoof.9" << "11.1.2-zoof.10" << true << false;
+        QTest::newRow("same Zoof release") << "11.1.2-zoof.8" << "11.1.2-zoof.8" << false << true;
     }
 
    private slots:

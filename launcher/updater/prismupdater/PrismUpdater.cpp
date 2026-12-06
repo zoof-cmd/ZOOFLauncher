@@ -772,6 +772,8 @@ QFileInfo PrismUpdaterApp::downloadAsset(const GitHubReleaseAsset& asset)
     progress_dialog.adjustSize();
 
     progress_dialog.execWithTask(download.get());
+    if (!download->wasSuccessful())
+        return {};
 
     qDebug() << "download complete";
 
@@ -1231,8 +1233,7 @@ GitHubRelease PrismUpdaterApp::getLatestRelease()
 
 bool PrismUpdaterApp::needUpdate(const GitHubRelease& release)
 {
-    auto current_ver = Version(QString("%1.%2.%3").arg(m_prismVersionMajor).arg(m_prismVersionMinor).arg(m_prismVersionPatch));
-    return current_ver < release.version;
+    return release.isValid() && Version(m_prismVersion) < release.version;
 }
 
 void PrismUpdaterApp::downloadError(QString reason)
