@@ -10,6 +10,7 @@
 #include <QJsonObject>
 
 #include "Application.h"
+#include "launch/LaunchTask.h"
 #include "FileSystem.h"
 #include "meta/Index.h"
 #include "minecraft/MinecraftInstance.h"
@@ -68,6 +69,7 @@ bool HorizonPrepareStep::abort()
 
 void HorizonPrepareStep::executeTask()
 {
+    m_parent->setDetails(tr("Подготовка ресурсов Horizon…"));
     if (m_context->buildTag.isEmpty()) {
         fail(tr("No Horizon build was chosen for this launch."));
         return;

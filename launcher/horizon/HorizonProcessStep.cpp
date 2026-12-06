@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "HorizonProcessStep.h"
+#include "launch/LaunchTask.h"
 
 #include <QDir>
 #include <QFile>
@@ -184,6 +185,7 @@ void HorizonProcessStep::onStateChanged(LoggedProcess::State state)
             emitFailed(tr("%1 was stopped by the user.").arg(m_description));
             return;
         case LoggedProcess::Running:
+            m_parent->setDetails(tr("Игра запущена"));
             if (m_usesStdin) {
                 m_process.write(m_stdinPayload);
                 m_process.closeWriteChannel();

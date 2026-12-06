@@ -65,6 +65,7 @@ class NewInstanceDialog : public QDialog, public BasePageProvider {
     void setSuggestedPack(const QString& name, QString version, InstanceTask* task = nullptr);
     void setSuggestedIconFromFile(const QString& path, const QString& name);
     void setSuggestedIcon(const QString& key);
+    void useHorizonIcon();
 
     InstanceTask* extractTask();
 
@@ -90,6 +91,7 @@ class NewInstanceDialog : public QDialog, public BasePageProvider {
     QDialogButtonBox* m_buttons = nullptr;
 
     QString InstIconKey;
+    bool userPickedIcon = false;
     ImportPage* importPage = nullptr;
     std::unique_ptr<InstanceTask> creationTask;
 

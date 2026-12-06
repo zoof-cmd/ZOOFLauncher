@@ -12,6 +12,7 @@
 #include <QStandardPaths>
 
 #include "Application.h"
+#include "launch/LaunchTask.h"
 #include "FileSystem.h"
 #include "archive/ExtractZipTask.h"
 #include "horizon/HorizonModFiles.h"
@@ -141,6 +142,7 @@ void HorizonNativeBuildStep::executeTask()
         return;
     }
     emit logLine(tr("Native mods turned on: %1").arg(mods.join(", ")), MessageLevel::Launcher);
+    m_parent->setDetails(tr("Подготовка нативных модов: %1").arg(mods.size()));
 
     if (!APPLICATION->settings()->get("HorizonNativeModsAllowed").toBool()) {
         fail(tr("Native mods run without a sandbox and aren't allowed yet. Install a native mod from the instance's "
@@ -202,9 +204,19 @@ void HorizonNativeBuildStep::releaseFetched()
             sumsUrl = url;
     }
     if (sdkUrl.isEmpty() || sourceUrl.isEmpty() || sumsUrl.isEmpty()) {
-        fail(tr("Horizon %1 has no mod SDK for this computer (%2), so its native mods can't be built. Turn the native mods "
-                "off, or wait for a newer Horizon build.")
-                 .arg(m_context->buildTag, sdkAsset));
+        QString hint = tr("Для сборки %1 нет полного комплекта SDK под эту платформу. Без нативных модов он не нужен.")
+                           .arg(m_context->buildTag);
+        for (const auto& tag : Horizon::installedBuilds()) {
+            if (tag != m_context->buildTag &&
+                QFileInfo(QDir(Horizon::buildDir(tag)).filePath(Horizon::executableName("horizon-native-build"))).isFile() &&
+                QFileInfo(QDir(Horizon::sdkDir(tag)).filePath(prebuiltIdentity)).isFile() && QFileInfo(Horizon::sourceArchive(tag)).isFile()) {
+                hint += tr(" В разделе «Версия» можно выбрать %1: для неё SDK уже установлен.").arg(tag);
+                break;
+            }
+        }
+        hint += tr(" Либо отключите нативные моды и повторите запуск.");
+        m_parent->setDetails(hint);
+        fail(hint);
         return;
     }
 
@@ -378,6 +390,7 @@ void HorizonNativeBuildStep::prepareMixins()
 
 void HorizonNativeBuildStep::runBuild()
 {
+    m_parent->setDetails(tr("Сборка нативных модов: %1").arg(enabledNativeMods(m_instance->gameRoot()).size()));
     const QString tag = m_context->buildTag;
     const QStringList args{ "--build",  Horizon::buildDir(tag),        "--resources", m_context->resources,
                             "--sdk",    Horizon::sdkDir(tag),          "--source",    Horizon::sourceArchive(tag),

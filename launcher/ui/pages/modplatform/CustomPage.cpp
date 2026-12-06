@@ -228,7 +228,7 @@ void CustomPage::suggestCurrent()
                                  new VanillaCreationTask(m_selectedVersion, Horizon::componentUid(),
                                                          // Only a Horizon build: the list may still hold another loader's pick.
                                                          std::dynamic_pointer_cast<HorizonVersion>(m_selectedLoaderVersion)));
-        dialog->setSuggestedIcon("default");
+        dialog->useHorizonIcon();
         return;
     }
 

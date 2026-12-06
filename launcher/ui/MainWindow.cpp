@@ -178,6 +178,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         ui->instanceToolBar->insertWidgetBefore(ui->actionLaunchInstance, renameButton);
 
         ui->instanceToolBar->insertSeparator(ui->actionLaunchInstance);
+        m_launchStage = new QLabel(this);
+        m_launchStage->setTextFormat(Qt::PlainText);
+        m_launchStage->setWordWrap(true);
+        m_launchStage->setMaximumWidth(240);
+        ui->instanceToolBar->insertWidgetBefore(ui->actionKillInstance, m_launchStage);
+        m_launchStage->hide();
         if (auto* launchButton = ui->instanceToolBar->widgetForAction(ui->actionLaunchInstance))
             launchButton->setObjectName(QStringLiteral("launchInstanceButton"));
 
@@ -1679,6 +1685,9 @@ void MainWindow::instanceChanged(const QModelIndex& current, [[maybe_unused]] co
     m_selectedInstance = APPLICATION->instances()->getInstanceById(id);
     if (m_selectedInstance) {
         ui->instanceToolBar->setEnabled(true);
+        disconnect(m_taskChanged);
+        m_taskChanged = connect(m_selectedInstance, &BaseInstance::launchTaskChanged, this, &MainWindow::bindLaunchStage);
+        bindLaunchStage(m_selectedInstance->getLaunchTask());
         setInstanceActionsEnabled(true);
         ui->actionLaunchInstance->setEnabled(m_selectedInstance->canLaunch());
 
@@ -1718,6 +1727,8 @@ void MainWindow::instanceDataChanged(const QModelIndex& topLeft, const QModelInd
 
 void MainWindow::selectionBad()
 {
+    disconnect(m_taskChanged);
+    bindLaunchStage(nullptr);
     // start by reseting everything...
     m_selectedInstance = nullptr;
     m_statusLeft->setText(tr("No instance selected"));
@@ -1731,6 +1742,23 @@ void MainWindow::selectionBad()
 
     // ...and then see if we can enable the previously selected instance
     setSelectedInstanceById(APPLICATION->settings()->get("SelectedInstance").toString());
+}
+
+void MainWindow::bindLaunchStage(LaunchTask* task)
+{
+    disconnect(m_stageChanged);
+    disconnect(m_stageFinished);
+    m_launchStage->hide();
+    if (!task)
+        return;
+    auto showStage = [this](const QString& text) {
+        m_launchStage->setText(text);
+        m_launchStage->setVisible(!text.isEmpty());
+    };
+    if (!task->isFinished())
+        showStage(task->getDetails());
+    m_stageChanged = connect(task, &Task::details, this, showStage);
+    m_stageFinished = connect(task, &Task::finished, m_launchStage, &QWidget::hide);
 }
 
 void MainWindow::checkInstancePathForProblems()

@@ -199,6 +199,10 @@ NewInstanceDialog::~NewInstanceDialog()
 
 void NewInstanceDialog::setSuggestedPack(const QString& name, InstanceTask* task)
 {
+    if (!userPickedIcon && InstIconKey == "horizon-rust") {
+        InstIconKey = "default";
+        ui->iconButton->setIcon(APPLICATION->icons()->getIcon(InstIconKey));
+    }
     creationTask.reset(task);
 
     ui->instNameTextBox->setPlaceholderText(name);
@@ -215,6 +219,10 @@ void NewInstanceDialog::setSuggestedPack(const QString& name, InstanceTask* task
 
 void NewInstanceDialog::setSuggestedPack(const QString& name, QString version, InstanceTask* task)
 {
+    if (!userPickedIcon && InstIconKey == "horizon-rust") {
+        InstIconKey = "default";
+        ui->iconButton->setIcon(APPLICATION->icons()->getIcon(InstIconKey));
+    }
     creationTask.reset(task);
 
     ui->instNameTextBox->setPlaceholderText(name);
@@ -237,6 +245,14 @@ void NewInstanceDialog::setSuggestedIconFromFile(const QString& path, const QStr
 
     // Hmm, for some reason they can be to small
     ui->iconButton->setIcon(QIcon(path));
+}
+
+void NewInstanceDialog::useHorizonIcon()
+{
+    if (!userPickedIcon) {
+        InstIconKey = "horizon-rust";
+        setSuggestedIcon(InstIconKey);
+    }
 }
 
 void NewInstanceDialog::setSuggestedIcon(const QString& key)
@@ -302,6 +318,7 @@ void NewInstanceDialog::on_iconButton_clicked()
 
     if (dlg.result() == QDialog::Accepted) {
         InstIconKey = dlg.selectedIconKey;
+        userPickedIcon = true;
         ui->iconButton->setIcon(APPLICATION->icons()->getIcon(InstIconKey));
         importIcon = false;
     }

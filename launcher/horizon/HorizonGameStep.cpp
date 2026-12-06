@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "HorizonGameStep.h"
+#include "launch/LaunchTask.h"
 
 #include <QDir>
 
@@ -27,6 +28,7 @@ HorizonGameStep::~HorizonGameStep() = default;
 
 void HorizonGameStep::executeTask()
 {
+    m_parent->setDetails(tr("Запуск игры…"));
     if (m_context->gameBuild.isEmpty() || m_context->resources.isEmpty()) {
         const QString error = tr("No Horizon build was chosen for this launch.");
         emit logLine(error, MessageLevel::Fatal);

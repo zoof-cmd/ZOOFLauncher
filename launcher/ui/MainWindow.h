@@ -237,6 +237,9 @@ class MainWindow : public QMainWindow {
     InstanceProxyModel* proxymodel = nullptr;
     QToolButton* newsLabel = nullptr;
     QLabel* m_statusLeft = nullptr;
+    QLabel* m_launchStage = nullptr;
+    QMetaObject::Connection m_taskChanged, m_stageChanged, m_stageFinished;
+    void bindLaunchStage(class LaunchTask* task);
     QLabel* m_statusCenter = nullptr;
     LabeledToolButton* changeIconButton = nullptr;
     LabeledToolButton* renameButton = nullptr;
