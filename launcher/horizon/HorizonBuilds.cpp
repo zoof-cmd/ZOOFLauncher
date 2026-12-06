@@ -129,11 +129,12 @@ QStringList installedBuilds()
     for (const auto& tag : builds.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
         if (!isInstalledBuild(builds.filePath(tag)))
             continue;
-        // Nightly and Stable builds sort by their date, then by when they were installed; other tags only by the latter.
+        // Nightly and Stable builds sort by their date, then by when they were installed; other tags (test-<branch>-<sha>)
+        // by the day they were installed, as if built then, rather than as older than every dated build.
         const auto match = dated.match(tag);
         const QString installed =
             QFileInfo(builds.filePath(tag + "/.installed")).lastModified().toUTC().toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss"));
-        keyed.append({ (match.hasMatch() ? match.captured(1) : QStringLiteral("0000-00-00")) + installed, tag });
+        keyed.append({ (match.hasMatch() ? match.captured(1) : installed.left(10)) + installed, tag });
     }
     std::stable_sort(keyed.begin(), keyed.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
     QStringList tags;

@@ -213,7 +213,7 @@ void HorizonBuildTask::extractionFinished()
     FS::deletePath(m_downloadDir);
     m_downloadDir.clear();
     // A new build is in place: the old ones beyond the newest few go, unless an instance is set to them.
-    Horizon::pruneUnusedBuilds(m_instanceId);
+    Horizon::pruneUnusedBuilds(m_instanceId, m_tag);
     finishWith(m_tag);
 }
 

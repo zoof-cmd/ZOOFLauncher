@@ -42,8 +42,9 @@ QString pinnedBuild(const MinecraftInstance* instance);
 
 //! Deletes old Horizon builds: all but the newest few, keeping every build an instance is set to. Does nothing
 //! while an instance other than `launching` (by id) runs, as it may be playing an old one; `launching` is the instance
-//! whose launch installed the newest build. Returns the deleted tags.
-QStringList pruneUnusedBuilds(const QString& launching = {});
+//! whose launch installed the newest build, and `launchingBuild` the build it starts, never deleted. Returns the
+//! deleted tags.
+QStringList pruneUnusedBuilds(const QString& launching = {}, const QString& launchingBuild = {});
 
 //! True when the instance plays Horizon.
 bool isHorizon(const MinecraftInstance* instance);

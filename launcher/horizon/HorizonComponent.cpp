@@ -70,11 +70,13 @@ QString pinnedBuild(const MinecraftInstance* instance)
     return version == autoBuild() || !isSafeTag(version) ? QString() : version;
 }
 
-QStringList pruneUnusedBuilds(const QString& launching)
+QStringList pruneUnusedBuilds(const QString& launching, const QString& launchingBuild)
 {
-    // Builds kept besides the newest ones: those instances are set to. Read from each instance's patch file, as its
-    // profile may not be loaded yet.
+    // Builds kept besides the newest ones: the one about to start, and those instances are set to. Read from each
+    // instance's patch file, as its profile may not be loaded yet.
     QSet<QString> keep;
+    if (!launchingBuild.isEmpty())
+        keep.insert(launchingBuild);
     auto* instances = APPLICATION->instances();
     for (int i = 0; i < instances->count(); i++) {
         const auto* instance = instances->at(i);
