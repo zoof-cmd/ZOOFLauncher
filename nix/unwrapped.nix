@@ -49,10 +49,12 @@ stdenv.mkDerivation {
 
       ../buildconfig
       ../cmake
+      ../iconthemes
       ../launcher
       ../libraries
       ../program_info
       ../tests
+      ../themes
     ];
   };
 

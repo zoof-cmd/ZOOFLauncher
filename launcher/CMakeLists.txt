@@ -1343,6 +1343,7 @@ endif()
 
 qt_add_resources(LAUNCHER_RESOURCES
     ../themes/zoof-sunset.qrc
+    ../themes/zoof-pixel.qrc
     resources/backgrounds/backgrounds.qrc
     resources/multimc/multimc.qrc
     resources/pe_dark/pe_dark.qrc

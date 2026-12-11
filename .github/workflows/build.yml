@@ -24,6 +24,8 @@ on:
       - "libraries/**"
       - "program_info/**"
       - "tests/**"
+      - "themes/**"
+      - "iconthemes/**"
 
       # Files
       - "CMakeLists.txt"

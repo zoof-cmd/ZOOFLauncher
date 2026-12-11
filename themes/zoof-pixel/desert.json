@@ -1,0 +1,10 @@
+{
+  "name": "Песчаные руины", "widgets": "Fusion",
+  "colors": {
+    "Window": "#f3e1bd", "WindowText": "#37291d", "Base": "#fff2d7",
+    "AlternateBase": "#ead3ac", "Text": "#37291d", "Button": "#e7c594",
+    "ButtonText": "#37291d", "BrightText": "#ffffff", "Link": "#874326",
+    "ToolTipBase": "#fff2d7", "ToolTipText": "#37291d", "Mid": "#a06646",
+    "Highlight": "#874326", "HighlightedText": "#ffffff", "fadeColor": "#bda98c", "fadeAmount": 0.38
+  }
+}

@@ -85,8 +85,10 @@ CustomTheme::CustomTheme(ITheme* baseTheme, QFileInfo& fileInfo, bool isManifest
             try {
                 // TODO: validate qss?
                 m_styleSheet = QString::fromUtf8(FS::read(qssFilePath));
-                if (embedded)
+                if (embedded) {
                     m_styleSheet.replace("url(themes/", "url(:/themes/");
+                    m_styleSheet.replace("url(./", QStringLiteral("url(%1/").arg(path));
+                }
             } catch (const Exception& e) {
                 themeWarningLog() << "Couldn't load qss:" << e.cause() << "from" << qssFilePath;
                 return;
@@ -222,6 +224,8 @@ bool CustomTheme::read(const QString& path, bool& hasCustomLogColors)
                 readAndSetPaletteColor(QPalette::Link, "Link");
                 readAndSetPaletteColor(QPalette::Highlight, "Highlight");
                 readAndSetPaletteColor(QPalette::HighlightedText, "HighlightedText");
+                if (colorsRoot.contains("Mid"))
+                    readAndSetPaletteColor(QPalette::Mid, "Mid");
 
                 // fade
                 m_fadeColor = readColor(colorsRoot, "fadeColor");

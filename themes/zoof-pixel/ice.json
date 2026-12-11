@@ -1,0 +1,10 @@
+{
+  "name": "Ледяные пики", "widgets": "Fusion",
+  "colors": {
+    "Window": "#def1f7", "WindowText": "#163346", "Base": "#f1fbff",
+    "AlternateBase": "#d1e9f3", "Text": "#163346", "Button": "#c7e4f2",
+    "ButtonText": "#163346", "BrightText": "#ffffff", "Link": "#245d7e",
+    "ToolTipBase": "#f1fbff", "ToolTipText": "#163346", "Mid": "#5e8ca3",
+    "Highlight": "#245d7e", "HighlightedText": "#ffffff", "fadeColor": "#a1baca", "fadeAmount": 0.38
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "Изумрудный лес", "widgets": "Fusion",
+  "colors": {
+    "Window": "#203a29", "WindowText": "#f3ffec", "Base": "#15271e",
+    "AlternateBase": "#294333", "Text": "#f3ffec", "Button": "#30513b",
+    "ButtonText": "#f3ffec", "BrightText": "#ffffff", "Link": "#a5ef91",
+    "ToolTipBase": "#203a29", "ToolTipText": "#f3ffec", "Mid": "#5d8561",
+    "Highlight": "#a5ef91", "HighlightedText": "#16281e", "fadeColor": "#61745f", "fadeAmount": 0.38
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "Клубничная кошка", "widgets": "Fusion",
+  "colors": {
+    "Window": "#ffe5ed", "WindowText": "#482437", "Base": "#fff2f6",
+    "AlternateBase": "#f9d7e2", "Text": "#482437", "Button": "#fbc8d9",
+    "ButtonText": "#482437", "BrightText": "#ffffff", "Link": "#902c54",
+    "ToolTipBase": "#fff2f6", "ToolTipText": "#482437", "Mid": "#ab5f7c",
+    "Highlight": "#952d54", "HighlightedText": "#ffffff", "fadeColor": "#cbb1bc", "fadeAmount": 0.38
+  }
+}

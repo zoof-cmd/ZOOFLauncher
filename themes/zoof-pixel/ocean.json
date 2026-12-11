@@ -1,0 +1,10 @@
+{
+  "name": "Подводный храм", "widgets": "Fusion",
+  "colors": {
+    "Window": "#193943", "WindowText": "#eafcf8", "Base": "#122931",
+    "AlternateBase": "#22444c", "Text": "#eafcf8", "Button": "#24515a",
+    "ButtonText": "#eafcf8", "BrightText": "#ffffff", "Link": "#9ceee0",
+    "ToolTipBase": "#193943", "ToolTipText": "#eafcf8", "Mid": "#558e90",
+    "Highlight": "#9ceee0", "HighlightedText": "#153438", "fadeColor": "#58767b", "fadeAmount": 0.38
+  }
+}

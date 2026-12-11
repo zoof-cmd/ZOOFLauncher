@@ -1,0 +1,10 @@
+{
+  "name": "Багровый Незер", "widgets": "Fusion",
+  "colors": {
+    "Window": "#392321", "WindowText": "#fff0dd", "Base": "#251817",
+    "AlternateBase": "#422724", "Text": "#fff0dd", "Button": "#532d29",
+    "ButtonText": "#fff0dd", "BrightText": "#ffffff", "Link": "#ffc078",
+    "ToolTipBase": "#392321", "ToolTipText": "#fff0dd", "Mid": "#a06551",
+    "Highlight": "#ffc078", "HighlightedText": "#352018", "fadeColor": "#76584e", "fadeAmount": 0.38
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "Неоновый редстоун", "widgets": "Fusion",
+  "colors": {
+    "Window": "#201b34", "WindowText": "#f6efff", "Base": "#131221",
+    "AlternateBase": "#29203e", "Text": "#f6efff", "Button": "#33234b",
+    "ButtonText": "#f6efff", "BrightText": "#ffffff", "Link": "#73f3ef",
+    "ToolTipBase": "#29203e", "ToolTipText": "#f6efff", "Mid": "#8b5d9e",
+    "Highlight": "#ff8cce", "HighlightedText": "#281632", "fadeColor": "#645375", "fadeAmount": 0.38
+  }
+}

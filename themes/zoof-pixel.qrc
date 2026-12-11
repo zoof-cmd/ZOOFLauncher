@@ -1,0 +1,28 @@
+<RCC>
+  <qresource prefix="/themes/zoof-pixel">
+    <file alias="zoof-emerald/theme.json">zoof-pixel/emerald.json</file>
+    <file alias="zoof-emerald/terrain.svg">zoof-pixel/emerald.svg</file>
+    <file alias="zoof-emerald/themeStyle.css">zoof-pixel/themeStyle.css</file>
+    <file alias="zoof-berry-cat/theme.json">zoof-pixel/berry-cat.json</file>
+    <file alias="zoof-berry-cat/terrain.svg">zoof-pixel/berry-cat.svg</file>
+    <file alias="zoof-berry-cat/themeStyle.css">zoof-pixel/themeStyle.css</file>
+    <file alias="zoof-redstone/theme.json">zoof-pixel/redstone.json</file>
+    <file alias="zoof-redstone/terrain.svg">zoof-pixel/redstone.svg</file>
+    <file alias="zoof-redstone/themeStyle.css">zoof-pixel/themeStyle.css</file>
+    <file alias="zoof-nether/theme.json">zoof-pixel/nether.json</file>
+    <file alias="zoof-nether/terrain.svg">zoof-pixel/nether.svg</file>
+    <file alias="zoof-nether/themeStyle.css">zoof-pixel/themeStyle.css</file>
+    <file alias="zoof-ice/theme.json">zoof-pixel/ice.json</file>
+    <file alias="zoof-ice/terrain.svg">zoof-pixel/ice.svg</file>
+    <file alias="zoof-ice/themeStyle.css">zoof-pixel/themeStyle.css</file>
+    <file alias="zoof-sakura/theme.json">zoof-pixel/sakura.json</file>
+    <file alias="zoof-sakura/terrain.svg">zoof-pixel/sakura.svg</file>
+    <file alias="zoof-sakura/themeStyle.css">zoof-pixel/themeStyle.css</file>
+    <file alias="zoof-ocean/theme.json">zoof-pixel/ocean.json</file>
+    <file alias="zoof-ocean/terrain.svg">zoof-pixel/ocean.svg</file>
+    <file alias="zoof-ocean/themeStyle.css">zoof-pixel/themeStyle.css</file>
+    <file alias="zoof-desert/theme.json">zoof-pixel/desert.json</file>
+    <file alias="zoof-desert/terrain.svg">zoof-pixel/desert.svg</file>
+    <file alias="zoof-desert/themeStyle.css">zoof-pixel/themeStyle.css</file>
+  </qresource>
+</RCC>

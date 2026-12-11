@@ -144,6 +144,12 @@ void ThemeManager::initializeWidgets()
     themeDebugLog() << "Loading Built-in Theme:" << addTheme(std::make_unique<BrightTheme>());
     QFileInfo sunset(":/themes/zoof-sunset/theme.json");
     addTheme(std::make_unique<CustomTheme>(getTheme(darkThemeId), sunset, true));
+    const auto pixelThemes = QDir(":/themes/zoof-pixel").entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const auto& dir : pixelThemes) {
+        QFileInfo manifest(QDir(dir.filePath()), "theme.json");
+        if (manifest.isFile())
+            addTheme(std::make_unique<CustomTheme>(getTheme(darkThemeId), manifest, true));
+    }
 
     themeDebugLog() << "<> Initializing System Widget Themes";
     QStringList styles = QStyleFactory::keys();

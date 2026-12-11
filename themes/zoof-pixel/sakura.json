@@ -1,0 +1,10 @@
+{
+  "name": "Вишнёвая роща", "widgets": "Fusion",
+  "colors": {
+    "Window": "#39303c", "WindowText": "#fff1eb", "Base": "#27232e",
+    "AlternateBase": "#453647", "Text": "#fff1eb", "Button": "#503b4b",
+    "ButtonText": "#fff1eb", "BrightText": "#ffffff", "Link": "#fbb4c6",
+    "ToolTipBase": "#39303c", "ToolTipText": "#fff1eb", "Mid": "#92697d",
+    "Highlight": "#fbb4c6", "HighlightedText": "#3e243a", "fadeColor": "#795f73", "fadeAmount": 0.38
+  }
+}
