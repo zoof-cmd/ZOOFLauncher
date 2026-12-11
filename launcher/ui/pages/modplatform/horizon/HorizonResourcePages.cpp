@@ -2,6 +2,9 @@
 
 #include "HorizonResourcePages.h"
 
+#include <QDesktopServices>
+#include <QUrl>
+
 #include "minecraft/MinecraftInstance.h"
 #include "modplatform/horizon/CustomModSourceAPI.h"
 #include "modplatform/horizon/HorizonMirrorAPI.h"
@@ -27,6 +30,13 @@ HorizonModPage::HorizonModPage(ModDownloadDialog* dialog, BaseInstance& instance
         triggerSearch();
     });
 
+    auto* catalogButton = new QPushButton(tr("Horizon Mods website"), this);
+    catalogButton->setToolTip(tr("Open playhorizon.dev/mods in your browser"));
+    m_ui->horizontalLayout->addWidget(catalogButton);
+    connect(catalogButton, &QPushButton::clicked, this, [] {
+        QDesktopServices::openUrl(QUrl(QStringLiteral("https://playhorizon.dev/mods")));
+    });
+
     connect(m_ui->sortByBox, &QComboBox::currentIndexChanged, this, &HorizonModPage::triggerSearch);
     connect(m_ui->packView->selectionModel(), &QItemSelectionModel::currentChanged, this, &HorizonModPage::onSelectionChanged);
     connect(m_ui->versionSelectionBox, &QComboBox::currentIndexChanged, this, &HorizonModPage::onVersionSelectionChanged);
@@ -49,7 +59,8 @@ CustomModSourcePage::CustomModSourcePage(ModDownloadDialog* dialog, BaseInstance
 
     m_ui->refreshIndexButton->setVisible(true);
     connect(m_ui->refreshIndexButton, &QPushButton::clicked, this, [this] {
-        // Clear custom source cache by triggering a fresh search
+        // The indexes are normally reused for ten minutes; a manual refresh downloads them again.
+        CustomModSourceAPI::clearCache();
         triggerSearch();
     });
 

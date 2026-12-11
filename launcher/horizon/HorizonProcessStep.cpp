@@ -185,7 +185,7 @@ void HorizonProcessStep::onStateChanged(LoggedProcess::State state)
             emitFailed(tr("%1 was stopped by the user.").arg(m_description));
             return;
         case LoggedProcess::Running:
-            m_parent->setDetails(tr("Игра запущена"));
+            m_parent->setDetails(tr("Процесс Horizon запущен"));
             if (m_usesStdin) {
                 m_process.write(m_stdinPayload);
                 m_process.closeWriteChannel();

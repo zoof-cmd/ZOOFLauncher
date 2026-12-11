@@ -38,6 +38,7 @@
 #include <QNetworkRequest>
 #include <QProcess>
 #include <QProgressDialog>
+#include <QSslSocket>
 #include <memory>
 
 #include <filesystem>
@@ -98,6 +99,7 @@ PrismUpdaterApp::PrismUpdaterApp(int& argc, char** argv) : QApplication(argc, ar
           { { "F", "force" }, tr("Force an update, even if one is not needed.") },
           { { "l", "list" }, tr("List available releases.") },
           { "debug", tr("Log debug to console.") },
+          { "check-tls", tr("Check whether the TLS backend is available and exit.") },
           { { "S", "select-ui" }, tr("Select the version to install with a GUI.") },
           { { "D", "allow-downgrade" }, tr("Allow the updater to downgrade to previous versions.") } });
 
@@ -105,7 +107,14 @@ PrismUpdaterApp::PrismUpdaterApp(int& argc, char** argv) : QApplication(argc, ar
     parser.addVersionOption();
     parser.process(arguments());
 
+    if (parser.isSet("check-tls")) {
+        const bool available = QSslSocket::supportsSsl();
+        qInfo().noquote() << "TLS:" << (available ? QSslSocket::sslLibraryVersionString() : QStringLiteral("unavailable"));
+        std::exit(available ? EXIT_SUCCESS : EXIT_FAILURE);
+    }
+
     logToConsole = parser.isSet("debug");
+    m_checkOnly = parser.isSet("check-only");
 
     QString origCwdPath = QDir::currentPath();
     QString binPath = applicationDirPath();
@@ -172,13 +181,15 @@ PrismUpdaterApp::PrismUpdaterApp(int& argc, char** argv) : QApplication(argc, ar
     m_updateLogPath = FS::PathCombine(m_dataPath, "logs", "prism_launcher_update.log");
 
     {  // setup logging
-        FS::ensureFolderPathExists(FS::PathCombine(m_dataPath, "logs"));
-        static const QString baseLogFile = BuildConfig.LAUNCHER_NAME + "Updater" + (m_checkOnly ? "-CheckOnly" : "") + "-%0.log";
-        static const QString logBase = FS::PathCombine(m_dataPath, "logs", baseLogFile);
+        const QString logDir = FS::PathCombine(m_dataPath, "logs");
+        const QString baseLogFile = BuildConfig.LAUNCHER_NAME + "Updater" + (m_checkOnly ? "-CheckOnly" : "") + "-%0.log";
+        const QString logBase = FS::PathCombine(logDir, baseLogFile);
 
-        if (FS::ensureFolderPathExists("logs")) {  // enough history to track both launches of the updater during a portable install
-            FS::move(logBase.arg(1), logBase.arg(2));
-            FS::move(logBase.arg(0), logBase.arg(1));
+        if (FS::ensureFolderPathExists(logDir)) {
+            for (int i = 1; i >= 0; --i) {
+                if (QFile::exists(logBase.arg(i)))
+                    FS::move(logBase.arg(i), logBase.arg(i + 1));
+            }
         }
 
         logFile = std::unique_ptr<QFile>(new QFile(logBase.arg(0)));
@@ -316,7 +327,6 @@ PrismUpdaterApp::PrismUpdaterApp(int& argc, char** argv) : QApplication(argc, ar
 
     m_prismRepoUrl = QUrl::fromUserInput(prism_update_url);
 
-    m_checkOnly = parser.isSet("check-only");
     m_forceUpdate = parser.isSet("force");
     m_printOnly = parser.isSet("list");
     auto user_version = parser.value("install-version");

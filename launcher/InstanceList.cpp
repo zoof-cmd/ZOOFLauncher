@@ -666,8 +666,13 @@ std::unique_ptr<BaseInstance> InstanceList::migrateHorizonInstance(std::unique_p
     qInfo() << "Moving the Horizon instance in" << instanceRoot << "to Minecraft 26.3 with the Horizon component";
     const QString oldGame = FS::PathCombine(instanceRoot, "horizon");
     const QString newGame = FS::PathCombine(instanceRoot, "minecraft");
-    if (QFileInfo(oldGame).isDir() && !QFileInfo::exists(newGame) && !QDir().rename(oldGame, newGame))
-        qWarning() << "Could not rename" << oldGame << "to" << newGame;
+    if (QFileInfo(oldGame).isDir()) {
+        const QFileInfo destination(newGame);
+        if (destination.exists() || destination.isSymLink() || !QDir().rename(oldGame, newGame)) {
+            qWarning() << "Horizon migration stopped; could not move" << oldGame << "to" << newGame;
+            return std::make_unique<NullInstance>(m_globalSettings, std::move(settings), instanceRoot);
+        }
+    }
 
     settings->set("InstanceType", "OneSix");
     auto inst = std::make_unique<MinecraftInstance>(m_globalSettings, std::move(settings), instanceRoot);

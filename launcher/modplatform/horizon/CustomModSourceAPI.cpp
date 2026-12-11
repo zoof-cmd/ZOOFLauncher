@@ -239,6 +239,11 @@ QList<ModPlatform::IndexedPack::Ptr> CustomModSourceAPI::packsFrom(const QList<H
     return page;
 }
 
+void CustomModSourceAPI::clearCache()
+{
+    cache() = {};
+}
+
 QList<ResourceAPI::SortingMethod> CustomModSourceAPI::getSortingMethods() const
 {
     return { { 0, "name", QObject::tr("Name") }, { 1, "newest", QObject::tr("Newest") } };

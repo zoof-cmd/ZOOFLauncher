@@ -18,6 +18,9 @@ class CustomModSourceAPI : public ResourceAPI {
     Task::Ptr getProjectInfo(ProjectInfoArgs&&, Callback<ModPlatform::IndexedPack::Ptr>&&, bool) const override;
     Task::Ptr getDependencyVersion(DependencySearchArgs&&, Callback<ModPlatform::IndexedVersion>&&) const override;
 
+    //! Forgets the downloaded custom indexes, so the next search downloads them again.
+    static void clearCache();
+
     QList<SortingMethod> getSortingMethods() const override;
 
     static QList<ModPlatform::IndexedPack::Ptr> packsFrom(const QList<Horizon::HorizonModIndexData>& sources,
