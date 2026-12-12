@@ -1,5 +1,8 @@
 project(tests)
 
+ecm_add_test(horizon/AccountListSaveTest.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
+    TEST_NAME AccountListSave)
+
 ecm_add_test(FileSystem_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
     TEST_NAME FileSystem)
 
@@ -93,3 +96,6 @@ ecm_add_test(horizon/HorizonReleasePickTest.cpp LINK_LIBRARIES Launcher_logic Qt
 
 ecm_add_test(horizon/HorizonVersionListTest.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
     TEST_NAME HorizonVersionList)
+
+ecm_add_test(horizon/HorizonInstanceMigrationTest.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
+    TEST_NAME HorizonInstanceMigration)

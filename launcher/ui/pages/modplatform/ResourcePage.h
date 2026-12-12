@@ -19,6 +19,7 @@ class ResourcePage;
 }
 
 class BaseInstance;
+class QLabel;
 
 namespace ResourceDownload {
 
@@ -115,6 +116,7 @@ class ResourcePage : public QWidget, public BasePage {
     int m_selectedVersionIndex = -1;
 
     ProgressWidget m_fetchProgress;
+    QLabel* m_searchWarning = nullptr;
 
     // Used to do instant searching with a delay to cache quick changes
     QTimer m_searchTimer;

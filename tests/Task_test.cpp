@@ -1,7 +1,9 @@
+#include <QSignalSpy>
 #include <QTest>
 #include <QThread>
 #include <QTimer>
 
+#include <launch/LaunchTask.h>
 #include <tasks/ConcurrentTask.h>
 #include <tasks/MultipleOptionsTask.h>
 #include <tasks/SequentialTask.h>
@@ -32,6 +34,60 @@ class BasicTask_MultiStep : public Task {
     auto isMultiStep() const -> bool override { return true; }
 
     void executeTask() override {}
+};
+
+// Exercise LaunchTask's step handling without a real instance or game process.
+class TestLaunchTask : public LaunchTask {
+   public:
+    TestLaunchTask() : LaunchTask(nullptr) {}
+
+    void executeTask() override
+    {
+        state = Running;
+        onStepFinished();
+    }
+
+   protected:
+    void emitFailed(QString reason) override { Task::emitFailed(reason); }
+    void emitSucceeded() override { Task::emitSucceeded(); }
+};
+
+class SynchronousAbortStep : public LaunchStep {
+   public:
+    explicit SynchronousAbortStep(LaunchTask* parent) : LaunchStep(parent) {}
+
+    bool canAbort() const override { return true; }
+    bool abort() override
+    {
+        ++abortCalls;
+        emitAborted();
+        return true;
+    }
+    void finalize() override { ++finalizeCalls; }
+
+    int abortCalls = 0;
+    int finalizeCalls = 0;
+
+   private:
+    void executeTask() override {}
+};
+
+class PendingAbortStep : public LaunchStep {
+   public:
+    explicit PendingAbortStep(LaunchTask* parent, bool acceptsAbort) : LaunchStep(parent), m_acceptsAbort(acceptsAbort) {}
+
+    bool canAbort() const override { return true; }
+    bool abort() override
+    {
+        ++abortCalls;
+        return m_acceptsAbort;
+    }
+    void finish() { emitFailed("stopped"); }
+    int abortCalls = 0;
+
+   private:
+    void executeTask() override {}
+    bool m_acceptsAbort;
 };
 
 class BigConcurrentTask : public ConcurrentTask {
@@ -88,6 +144,67 @@ class TaskTest : public QObject {
     Q_OBJECT
 
    private slots:
+    void test_launchSynchronousAbortIsTerminalDuringCallbacks()
+    {
+        TestLaunchTask launch;
+        auto step = makeShared<SynchronousAbortStep>(&launch);
+        launch.appendStep(step);
+        QSignalSpy failed(&launch, &Task::failed);
+        QSignalSpy finished(&launch, &Task::finished);
+        bool abortableDuringFailure = true;
+        connect(&launch, &Task::failed, &launch, [&] {
+            abortableDuringFailure = launch.canAbort();
+            if (!abortableDuringFailure)
+                launch.abort();
+        });
+
+        launch.start();
+        QVERIFY(launch.canAbort());
+        QVERIFY(launch.abort());
+        QVERIFY(!abortableDuringFailure);
+        QCOMPARE(failed.size(), 1);
+        QCOMPARE(finished.size(), 1);
+        QCOMPARE(step->abortCalls, 1);
+        QCOMPARE(step->finalizeCalls, 1);
+        QVERIFY(!launch.canAbort());
+        QVERIFY(launch.abort());
+        QCOMPARE(step->abortCalls, 1);
+        QCOMPARE(finished.size(), 1);
+    }
+
+    void test_launchAbortAcceptedAsynchronously()
+    {
+        TestLaunchTask launch;
+        auto step = makeShared<PendingAbortStep>(&launch, true);
+        launch.appendStep(step);
+        QSignalSpy failed(&launch, &Task::failed);
+        QSignalSpy finished(&launch, &Task::finished);
+        launch.start();
+        QVERIFY(launch.abort());
+        QVERIFY(!launch.canAbort());
+        QVERIFY(launch.abort());
+        QCOMPARE(step->abortCalls, 1);
+        QCOMPARE(finished.size(), 0);
+        step->finish();
+        QCOMPARE(failed.size(), 1);
+        QCOMPARE(finished.size(), 1);
+    }
+
+    void test_launchAbortRejectedRestoresState()
+    {
+        TestLaunchTask launch;
+        auto step = makeShared<PendingAbortStep>(&launch, false);
+        launch.appendStep(step);
+        QSignalSpy finished(&launch, &Task::finished);
+        launch.start();
+        QVERIFY(!launch.abort());
+        QVERIFY(launch.canAbort());
+        QCOMPARE(step->abortCalls, 1);
+        QCOMPARE(finished.size(), 0);
+        step->finish();
+        QCOMPARE(finished.size(), 1);
+    }
+
     void test_SetStatus_NoMultiStep()
     {
         BasicTask t;

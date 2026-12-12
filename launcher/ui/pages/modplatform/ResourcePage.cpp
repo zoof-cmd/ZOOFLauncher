@@ -54,6 +54,7 @@
 #include "ui/dialogs/ResourceDownloadDialog.h"
 #include "ui/pages/modplatform/ResourceModel.h"
 #include "ui/widgets/ProjectItem.h"
+#include <QLabel>
 
 namespace ResourceDownload {
 
@@ -80,6 +81,11 @@ ResourcePage::ResourcePage(ResourceDownloadDialog* parent, BaseInstance& baseIns
     m_fetchProgress.progressFormat("");
 
     m_ui->verticalLayout->insertWidget(1, &m_fetchProgress);
+    m_searchWarning = new QLabel(this);
+    m_searchWarning->setWordWrap(true);
+    m_searchWarning->setTextFormat(Qt::PlainText);
+    m_searchWarning->hide();
+    m_ui->verticalLayout->insertWidget(2, m_searchWarning);
 
     auto* delegate = new ProjectItemDelegate(this);
     m_ui->packView->setItemDelegate(delegate);
@@ -105,6 +111,11 @@ void ResourcePage::retranslate()
 
 void ResourcePage::openedImpl()
 {
+    disconnect(m_model, &ResourceModel::searchWarningChanged, this, nullptr);
+    connect(m_model, &ResourceModel::searchWarningChanged, this, [this](const QString& warning) {
+        m_searchWarning->setText(warning);
+        m_searchWarning->setVisible(!warning.isEmpty());
+    });
     if (!supportsFiltering()) {
         m_ui->resourceFilterButton->setVisible(false);
         m_ui->filterWidget->hide();

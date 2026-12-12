@@ -72,6 +72,8 @@ struct TrashHistoryItem {
 class InstanceList : public QAbstractListModel {
     Q_OBJECT
 
+    friend class HorizonInstanceMigrationTest;
+
    public:
     explicit InstanceList(SettingsObject* settings, const QString& instDir, QObject* parent = 0);
     virtual ~InstanceList();

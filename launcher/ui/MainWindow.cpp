@@ -407,6 +407,22 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     connect(APPLICATION->accounts(), &AccountList::defaultAccountChanged, [this] { defaultAccountChanged(); });
     connect(APPLICATION->accounts(), &AccountList::listChanged, [this] { defaultAccountChanged(); });
 
+    auto showAccountSaveFailure = [this] {
+        if (!APPLICATION->accounts()->takeSaveFailureNotification())
+            return;
+        auto* message = CustomMessageBox::selectable(
+            this, tr("Account save failed"),
+            tr("The account list could not be saved. Changes may be lost when the launcher closes. "
+               "Check that the launcher data directory is available and writable."),
+            QMessageBox::Warning);
+        message->setAttribute(Qt::WA_DeleteOnClose);
+        message->show();
+    };
+    connect(APPLICATION->accounts(), &AccountList::saveFailed, this, [this, showAccountSaveFailure] {
+        QTimer::singleShot(0, this, showAccountSaveFailure);
+    });
+    QTimer::singleShot(0, this, showAccountSaveFailure);
+
     // Show initial account
     defaultAccountChanged();
 

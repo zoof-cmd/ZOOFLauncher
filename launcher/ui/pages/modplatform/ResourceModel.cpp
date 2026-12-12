@@ -19,6 +19,7 @@
 #include "settings/SettingsObject.h"
 
 #include "modplatform/ResourceAPI.h"
+#include "modplatform/horizon/CustomModSourceAPI.h"
 #include "net/ApiDownload.h"
 #include "net/NetJob.h"
 
@@ -271,7 +272,10 @@ void ResourceModel::loadEntry(const QModelIndex& entry)
 
 void ResourceModel::refresh()
 {
+    emit searchWarningChanged({});
     bool resetRequested = false;
+    if (hasActiveInfoJob() || hasActiveSearchJob())
+        m_search_state = SearchState::ResetRequested;
 
     if (hasActiveInfoJob()) {
         m_current_info_job.abort();
@@ -284,7 +288,6 @@ void ResourceModel::refresh()
     }
 
     if (resetRequested) {
-        m_search_state = SearchState::ResetRequested;
         return;
     }
 
@@ -305,6 +308,12 @@ void ResourceModel::clearData()
 void ResourceModel::runSearchJob(Task::Ptr ptr)
 {
     m_current_search_job.reset(ptr);  // clean up first
+    if (dynamic_cast<CustomModSourceAPI*>(m_api.get())) {
+        connect(ptr.get(), &Task::warningLogged, this, [this, job = ptr.get()](const QString& warning) {
+            if (m_current_search_job.get() == job && m_search_state != SearchState::ResetRequested)
+                emit searchWarningChanged(warning);
+        });
+    }
     m_current_search_job->start();
 }
 void ResourceModel::runInfoJob(Task::Ptr ptr)
@@ -435,6 +444,9 @@ void ResourceModel::searchRequestForOneSucceeded(ModPlatform::IndexedPack::Ptr p
 void ResourceModel::searchRequestFailed([[maybe_unused]] QString reason, int networkErrorCode)
 {
     switch (networkErrorCode) {
+        case CustomModSourceAPI::SourceFailureCode:
+            QMessageBox::critical(nullptr, tr("Error"), reason);
+            break;
         default:
             // Network error
             QMessageBox::critical(nullptr, tr("Error"), tr("A network error occurred. Could not load mods."));

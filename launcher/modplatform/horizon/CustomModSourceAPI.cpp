@@ -129,28 +129,38 @@ class CustomModSourceSearchTask : public Task {
         : m_args(std::move(args)), m_callbacks(std::move(callbacks))
     {}
 
+    CustomModSourceSearchTask(ResourceAPI::SearchArgs args, ResourceAPI::Callback<QList<ModPlatform::IndexedPack::Ptr>> callbacks,
+                              QStringList urls, QNetworkAccessManager* network)
+        : m_args(std::move(args)), m_callbacks(std::move(callbacks)), m_urls(std::move(urls)), m_network(network), m_useCache(false)
+    {}
+
     bool canAbort() const override { return true; }
     bool abort() override
     {
+        if (!isRunning())
+            return false;
+        m_cancelled = true;
         if (m_job)
             m_job->abort();
+        emitAborted();
         if (m_callbacks.on_abort)
             m_callbacks.on_abort();
-        emitAborted();
         return true;
     }
 
    protected:
     void executeTask() override
     {
-        const QStringList urls = APPLICATION->settings()->get("HorizonCustomModSources").toStringList();
+        m_cancelled = false;
+        const QStringList urls = m_useCache ? APPLICATION->settings()->get("HorizonCustomModSources").toStringList() : m_urls;
         if (urls.isEmpty()) {
             answer({});
             return;
         }
 
         auto& cached = cache();
-        if (!cached.indexes.isEmpty() && cached.urls == urls && cached.fetched.secsTo(QDateTime::currentDateTimeUtc()) < cacheSeconds) {
+        if (m_useCache && !cached.indexes.isEmpty() && cached.urls == urls &&
+            cached.fetched.secsTo(QDateTime::currentDateTimeUtc()) < cacheSeconds) {
             QList<HorizonModIndexData> dataList;
             for (const auto& idx : cached.indexes)
                 dataList.append(idx->data());
@@ -159,32 +169,50 @@ class CustomModSourceSearchTask : public Task {
         }
 
         setStatus(tr("Downloading custom mod indexes..."));
-        m_job = makeShared<NetJob>(tr("Custom mod indexes"), APPLICATION->network());
-        auto responses = std::make_shared<QHash<QString, QByteArray*>>();
+        m_job = makeShared<NetJob>(tr("Custom mod indexes"), m_useCache ? APPLICATION->network() : m_network);
+        m_job->setAskRetry(false);
+        using Response = std::pair<Net::NetRequest::Ptr, QByteArray*>;
+        auto responses = std::make_shared<QList<Response>>();
 
         for (const auto& url : urls) {
             auto [download, response] = Net::Download::makeByteArray(QUrl(url));
-            (*responses)[url] = response;
+            responses->append({ download, response });
             m_job->addNetAction(download);
         }
 
-        connect(m_job.get(), &Task::succeeded, this, [this, urls, responses] {
+        auto finish = [this, urls, responses] {
+            if (m_cancelled)
+                return;
             QList<std::shared_ptr<Horizon::HorizonModIndex>> indexes;
             QList<HorizonModIndexData> dataList;
-            for (const auto& url : urls) {
+            const auto failed = m_job->getFailedActions();
+            int failures = 0;
+            for (const auto& [download, response] : *responses) {
+                if (failed.contains(download.get())) {
+                    ++failures;
+                    continue;
+                }
                 auto index = std::make_shared<Horizon::HorizonModIndex>();
-                QString error;
-                if (!index->load(*(*responses)[url], &error)) {
-                    qWarning() << "Failed to load custom mod index from" << url << ":" << error;
+                if (!index->load(*response)) {
+                    ++failures;
                     continue;
                 }
                 indexes.append(index);
                 dataList.append(index->data());
             }
-            cache() = { indexes, urls, QDateTime::currentDateTimeUtc() };
+            if (indexes.isEmpty()) {
+                fail(tr("Could not load any custom mod sources. They may be unavailable or contain invalid index data."));
+                return;
+            }
+            if (failures)
+                logWarning(tr("Could not load %1 of %2 custom mod sources. Results are incomplete; the sources may be unavailable or contain invalid index data.")
+                               .arg(failures).arg(urls.size()));
+            else if (m_useCache)
+                cache() = { indexes, urls, QDateTime::currentDateTimeUtc() };
             answer(dataList);
-        });
-        connect(m_job.get(), &Task::failed, this, [this](const QString& reason) { fail(reason); });
+        };
+        connect(m_job.get(), &Task::succeeded, this, finish);
+        connect(m_job.get(), &Task::failed, this, [finish](const QString&) { finish(); });
         m_job->start();
     }
 
@@ -201,13 +229,17 @@ class CustomModSourceSearchTask : public Task {
     void fail(const QString& reason)
     {
         if (m_callbacks.on_fail)
-            m_callbacks.on_fail(reason, -1);
+            m_callbacks.on_fail(reason, CustomModSourceAPI::SourceFailureCode);
         emitFailed(reason);
     }
 
     ResourceAPI::SearchArgs m_args;
     ResourceAPI::Callback<QList<ModPlatform::IndexedPack::Ptr>> m_callbacks;
     NetJob::Ptr m_job;
+    QStringList m_urls;
+    QNetworkAccessManager* m_network = nullptr;
+    bool m_useCache = true;
+    bool m_cancelled = false;
 };
 
 QList<ModPlatform::IndexedPack::Ptr> CustomModSourceAPI::packsFrom(const QList<HorizonModIndexData>& dataList,
@@ -216,26 +248,24 @@ QList<ModPlatform::IndexedPack::Ptr> CustomModSourceAPI::packsFrom(const QList<H
                                                                    const QString& sorting,
                                                                    int offset)
 {
-    QList<const HorizonMod*> found;
-    QList<const HorizonModIndexData*> sources;
+    QList<std::pair<const HorizonMod*, const HorizonModIndexData*>> found;
     for (const auto& data : dataList) {
         for (const auto& mod : data.mods) {
             if (kindMatches(mod.kind, type) && searchMatches(mod, search.trimmed())) {
-                found.append(&mod);
-                sources.append(&data);
+                found.append({ &mod, &data });
             }
         }
     }
     if (sorting == QLatin1String("newest")) {
-        std::stable_sort(found.begin(), found.end(), [](const HorizonMod* a, const HorizonMod* b) { return a->published > b->published; });
+        std::stable_sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first->published > b.first->published; });
     } else {
         std::stable_sort(found.begin(), found.end(),
-                         [](const HorizonMod* a, const HorizonMod* b) { return QString::compare(a->name, b->name, Qt::CaseInsensitive) < 0; });
+                          [](const auto& a, const auto& b) { return QString::compare(a.first->name, b.first->name, Qt::CaseInsensitive) < 0; });
     }
 
     QList<ModPlatform::IndexedPack::Ptr> page;
-    for (int i = std::max(offset, 0); i < found.size() && page.size() < 50; i++)
-        page.append(toPack(*sources.at(i), *found.at(i)));
+    for (int i = std::max(offset, 0); i < found.size() && page.size() < HorizonMirrorAPI::pageSize; i++)
+        page.append(toPack(*found.at(i).second, *found.at(i).first));
     return page;
 }
 
@@ -252,6 +282,12 @@ QList<ResourceAPI::SortingMethod> CustomModSourceAPI::getSortingMethods() const
 Task::Ptr CustomModSourceAPI::searchProjects(SearchArgs&& args, Callback<QList<ModPlatform::IndexedPack::Ptr>>&& callbacks) const
 {
     return makeShared<CustomModSourceSearchTask>(std::move(args), std::move(callbacks));
+}
+
+Task::Ptr CustomModSourceAPI::searchSources(SearchArgs args, Callback<QList<ModPlatform::IndexedPack::Ptr>> callbacks,
+                                            QStringList urls, QNetworkAccessManager* network)
+{
+    return makeShared<CustomModSourceSearchTask>(std::move(args), std::move(callbacks), std::move(urls), network);
 }
 
 Task::Ptr CustomModSourceAPI::getProjectInfo(ProjectInfoArgs&&, Callback<ModPlatform::IndexedPack::Ptr>&&, bool) const

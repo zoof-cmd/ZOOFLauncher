@@ -1229,7 +1229,9 @@ LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, Minecraf
     if (horizon) {
         // Horizon's game build, its resources prepared from the Minecraft files above, its native mods built, then the game.
         auto context = horizonContext;
-        process->appendStep(makeShared<TaskStepWrapper>(pptr, makeShared<HorizonBuildTask>(context, mode, Horizon::pinnedBuild(this), id())));
+        auto buildTask = makeShared<HorizonBuildTask>(context, mode, Horizon::pinnedBuild(this), id());
+        connect(buildTask.get(), &Task::details, pptr, &Task::setDetails);
+        process->appendStep(makeShared<TaskStepWrapper>(pptr, buildTask));
         process->appendStep(makeShared<HorizonPrepareStep>(pptr, this, context, mode));
         process->appendStep(makeShared<HorizonNativeBuildStep>(pptr, this, context, mode));
         process->appendStep(makeShared<HorizonGameStep>(pptr, this, context, session, targetToJoin));

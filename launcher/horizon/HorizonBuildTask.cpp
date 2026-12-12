@@ -41,6 +41,7 @@ bool HorizonBuildTask::abort()
 
 void HorizonBuildTask::executeTask()
 {
+    setDetails(tr("Выбор сборки Horizon…"));
     if (Horizon::platformAsset().isEmpty()) {
         fail(tr("Horizon has no build for this computer. It runs on Windows x64 and Linux x86_64."));
         return;
@@ -248,6 +249,7 @@ void HorizonBuildTask::finishWith(const QString& tag)
     m_context->gameBuild = dir;
     m_context->resources = Horizon::resourcesDir(tag);
     setStatus(tr("Horizon %1").arg(tag));
+    setDetails(tr("Выбрана сборка Horizon: %1").arg(tag));
     emitSucceeded();
 }
 

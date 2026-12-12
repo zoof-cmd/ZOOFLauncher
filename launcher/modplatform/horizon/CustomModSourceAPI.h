@@ -6,6 +6,8 @@
 #include "modplatform/horizon/HorizonMirrorAPI.h"
 #include "horizon/HorizonModIndex.h"
 
+class QNetworkAccessManager;
+
 class CustomModSourceAPI : public ResourceAPI {
    public:
     CustomModSourceAPI() = default;
@@ -20,6 +22,12 @@ class CustomModSourceAPI : public ResourceAPI {
 
     //! Forgets the downloaded custom indexes, so the next search downloads them again.
     static void clearCache();
+
+    static constexpr int SourceFailureCode = -2;
+
+    //! Runs against explicitly provided sources without using the shared cache.
+    static Task::Ptr searchSources(SearchArgs args, Callback<QList<ModPlatform::IndexedPack::Ptr>> callbacks,
+                                   QStringList urls, QNetworkAccessManager* network);
 
     QList<SortingMethod> getSortingMethods() const override;
 

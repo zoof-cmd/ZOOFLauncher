@@ -3,12 +3,20 @@
 #include <algorithm>
 
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QNetworkAccessManager>
+#include <QSignalSpy>
 #include <QStringList>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTest>
 
 #include <horizon/HorizonModIndex.h>
 #include <modplatform/ModIndex.h>
 #include <modplatform/horizon/HorizonMirrorAPI.h>
+#include <modplatform/horizon/CustomModSourceAPI.h>
 
 namespace {
 
@@ -39,6 +47,11 @@ class HorizonMirrorAPITest : public QObject {
     void test_sorting();
     void test_search();
     void test_offset();
+    void test_customSourcesKeepDownloadOriginAfterSorting();
+    void test_horizonPagination();
+    void test_customSourceDownloads_data();
+    void test_customSourceDownloads();
+    void test_customSourceCancellation();
 
    private:
     void checkPack(const ModPlatform::IndexedPack::Ptr& pack) const;
@@ -154,6 +167,170 @@ void HorizonMirrorAPITest::test_offset()
     QCOMPARE(idsOf(secondPage), QStringList({ QStringLiteral("zeta_mod"), QStringLiteral("alpha_mod") }));
 
     QVERIFY(HorizonMirrorAPI::packsFrom(m_index, ModPlatform::ResourceType::Mod, QString(), QStringLiteral("name"), 3).isEmpty());
+}
+
+void HorizonMirrorAPITest::test_customSourcesKeepDownloadOriginAfterSorting()
+{
+    auto first = m_index.data();
+    auto second = m_index.data();
+    first.mirrorBase = QStringLiteral("https://first.example");
+    second.mirrorBase = QStringLiteral("https://second.example");
+    first.mods = { first.mods.constLast() };
+    second.mods = { second.mods.constFirst() };
+    first.mods[0].name = QStringLiteral("Z");
+    second.mods[0].name = QStringLiteral("A");
+    first.mods[0].kind = Horizon::HorizonModKind::Mod;
+    second.mods[0].kind = Horizon::HorizonModKind::Mod;
+
+    const auto packs = CustomModSourceAPI::packsFrom({ first, second }, ModPlatform::ResourceType::Mod, {}, QStringLiteral("name"), 0);
+    QCOMPARE(packs.size(), 2);
+    QVERIFY(packs[0]->versions[0].downloadUrl.startsWith(second.mirrorBase + "/files/"));
+    QVERIFY(packs[1]->versions[0].downloadUrl.startsWith(first.mirrorBase + "/files/"));
+}
+
+void HorizonMirrorAPITest::test_horizonPagination()
+{
+    QFile fixture(QFINDTESTDATA("../testdata/HorizonMirrorAPI/index.json"));
+    QVERIFY(fixture.open(QIODevice::ReadOnly));
+    auto root = QJsonDocument::fromJson(fixture.readAll()).object();
+    const auto templateMod = root.value("mods").toArray().first().toObject();
+    QJsonArray mods;
+    QStringList expected;
+    for (int i = 0; i < 60; ++i) {
+        auto mod = templateMod;
+        const QString id = QStringLiteral("mod_%1").arg(i, 2, 10, QLatin1Char('0'));
+        mod["id"] = id;
+        mod["name"] = id;
+        mod["file"] = id + ".hmod";
+        mods.append(mod);
+        expected.append(id);
+    }
+    root["mods"] = mods;
+    root["count"] = mods.size();
+    Horizon::HorizonModIndex index;
+    QString error;
+    QVERIFY2(index.load(QJsonDocument(root).toJson(), &error), qPrintable(error));
+    QCOMPARE(index.data().mods.size(), 60);
+
+    for (bool custom : { false, true }) {
+        QStringList actual;
+        for (int offset : { 0, 25, 50, 75 }) {
+            const auto packs = custom
+                ? CustomModSourceAPI::packsFrom({ index.data() }, ModPlatform::ResourceType::Mod, {}, QStringLiteral("name"), offset)
+                : HorizonMirrorAPI::packsFrom(index, ModPlatform::ResourceType::Mod, {}, QStringLiteral("name"), offset);
+            QCOMPARE(packs.size(), offset < 50 ? 25 : offset == 50 ? 10 : 0);
+            actual.append(idsOf(packs));
+        }
+        QCOMPARE(actual, expected);
+    }
+}
+
+void HorizonMirrorAPITest::test_customSourceDownloads_data()
+{
+    QTest::addColumn<QStringList>("paths");
+    QTest::addColumn<int>("expectedPacks");
+    QTest::addColumn<bool>("partial");
+    QTest::newRow("all succeed") << QStringList{ "/good", "/good" } << 6 << false;
+    QTest::newRow("unavailable") << QStringList{ "/good", "/missing" } << 3 << true;
+    QTest::newRow("invalid JSON") << QStringList{ "/good", "/bad" } << 3 << true;
+    QTest::newRow("all fail") << QStringList{ "/missing", "/bad" } << 0 << false;
+    QTest::newRow("all unavailable") << QStringList{ "/missing", "/missing" } << 0 << false;
+    QTest::newRow("all invalid") << QStringList{ "/bad", "/bad" } << 0 << false;
+}
+
+void HorizonMirrorAPITest::test_customSourceDownloads()
+{
+    QFETCH(QStringList, paths);
+    QFETCH(int, expectedPacks);
+    QFETCH(bool, partial);
+
+    QFile fixture(QFINDTESTDATA("../testdata/HorizonMirrorAPI/index.json"));
+    QVERIFY(fixture.open(QIODevice::ReadOnly));
+    const QByteArray json = fixture.readAll();
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    connect(&server, &QTcpServer::newConnection, &server, [&server, json] {
+        while (auto* socket = server.nextPendingConnection()) {
+            QObject::connect(socket, &QTcpSocket::readyRead, socket, [socket, json] {
+                if (socket->property("answered").toBool() || !socket->canReadLine())
+                    return;
+                socket->setProperty("answered", true);
+                const QByteArray request = socket->readLine();
+                const bool missing = request.contains("/missing");
+                const QByteArray body = missing ? QByteArray("missing") : request.contains("/bad") ? QByteArray("{") : json;
+                const QByteArray status = missing ? "404 Not Found" : "200 OK";
+                socket->write("HTTP/1.1 " + status + "\r\nContent-Length: " + QByteArray::number(body.size()) +
+                              "\r\nConnection: close\r\n\r\n" + body);
+                socket->disconnectFromHost();
+            });
+        }
+    });
+    QStringList urls;
+    for (const auto& path : paths)
+        urls << QStringLiteral("http://127.0.0.1:%1%2?token=secret").arg(server.serverPort()).arg(path);
+
+    QNetworkAccessManager network;
+    ResourceAPI::SearchArgs args;
+    args.type = ModPlatform::ResourceType::Mod;
+    int succeeded = 0, failed = 0, aborted = 0, packCount = -1;
+    QString error;
+    ResourceAPI::Callback<QList<ModPlatform::IndexedPack::Ptr>> callbacks;
+    callbacks.on_succeed = [&](auto& packs) { ++succeeded; packCount = packs.size(); };
+    callbacks.on_fail = [&](const QString& reason, int code) {
+        ++failed;
+        error = reason;
+        QCOMPARE(code, CustomModSourceAPI::SourceFailureCode);
+    };
+    callbacks.on_abort = [&] { ++aborted; };
+    auto task = CustomModSourceAPI::searchSources(args, callbacks, urls, &network);
+    QSignalSpy finished(task.get(), &Task::finished);
+    QSignalSpy warnings(task.get(), &Task::warningLogged);
+    task->start();
+    QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 10000);
+    QCOMPARE(succeeded, expectedPacks ? 1 : 0);
+    QCOMPARE(failed, expectedPacks ? 0 : 1);
+    QCOMPARE(aborted, 0);
+    if (expectedPacks)
+        QCOMPARE(packCount, expectedPacks);
+    QCOMPARE(warnings.count(), partial ? 1 : 0);
+    QVERIFY(!error.contains("secret"));
+    if (partial)
+        QVERIFY(!warnings.first().first().toString().contains("secret"));
+
+    // Tasks and their downloads use deleteLater; destroy them while their network manager is still alive.
+    task.reset();
+    for (int i = 0; i < 4; ++i)
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+}
+
+void HorizonMirrorAPITest::test_customSourceCancellation()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QNetworkAccessManager network;
+    ResourceAPI::SearchArgs args;
+    int succeeded = 0, failed = 0, aborted = 0;
+    ResourceAPI::Callback<QList<ModPlatform::IndexedPack::Ptr>> callbacks;
+    callbacks.on_succeed = [&](auto&) { ++succeeded; };
+    callbacks.on_fail = [&](const QString&, int) { ++failed; };
+    callbacks.on_abort = [&] { ++aborted; };
+    const QString url = QStringLiteral("http://127.0.0.1:%1/wait").arg(server.serverPort());
+    auto task = CustomModSourceAPI::searchSources(args, callbacks, { url }, &network);
+    QSignalSpy finished(task.get(), &Task::finished);
+    QSignalSpy warnings(task.get(), &Task::warningLogged);
+    task->start();
+    QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 10000);
+    QVERIFY(task->abort());
+    QCoreApplication::processEvents();
+    QCOMPARE(finished.count(), 1);
+    QCOMPARE(task->getState(), Task::State::AbortedByUser);
+    QCOMPARE(succeeded, 0);
+    QCOMPARE(failed, 0);
+    QCOMPARE(aborted, 1);
+    QCOMPARE(warnings.count(), 0);
+    task.reset();
+    for (int i = 0; i < 4; ++i)
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
 }
 
 QTEST_GUILESS_MAIN(HorizonMirrorAPITest)

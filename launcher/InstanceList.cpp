@@ -42,9 +42,12 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QMimeData>
+#include <QSaveFile>
 #include <QSet>
 #include <QStack>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <QUuid>
 
@@ -56,6 +59,7 @@
 #include "NullInstance.h"
 #include "WatchLock.h"
 #include "horizon/HorizonComponent.h"
+#include "horizon/HorizonInstanceMigration.h"
 #include "minecraft/PackProfile.h"
 #include "minecraft/MinecraftInstance.h"
 #include "settings/INISettingsObject.h"
@@ -659,31 +663,135 @@ void InstanceList::propertiesChanged(BaseInstance* inst)
     }
 }
 
+namespace {
+
+bool readJsonObject(const QString& path, QJsonObject& object)
+{
+    const QFileInfo info(path);
+    if (info.isSymLink() || !info.isFile())
+        return false;
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
+    QJsonParseError error;
+    const auto doc = QJsonDocument::fromJson(file.readAll(), &error);
+    if (file.error() != QFileDevice::NoError || error.error != QJsonParseError::NoError || !doc.isObject())
+        return false;
+    object = doc.object();
+    return true;
+}
+
+bool matchesOrAbsent(const QString& path, const QJsonObject& expected)
+{
+    const QFileInfo info(path);
+    if (info.isSymLink())
+        return false;
+    if (!info.exists())
+        return true;
+    QJsonObject actual;
+    return readJsonObject(path, actual) && actual == expected;
+}
+
+bool writeIfAbsent(const QString& path, const QJsonObject& expected)
+{
+    if (!matchesOrAbsent(path, expected))
+        return false;
+    if (!QFileInfo::exists(path)) {
+        const auto data = QJsonDocument(expected).toJson();
+        QSaveFile file(path);
+        if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit())
+            return false;
+    }
+    QJsonObject actual;
+    return readJsonObject(path, actual) && actual == expected;
+}
+
+bool prepareHorizonProfile(SettingsObject* globalSettings, const QString& instanceRoot)
+{
+    // Use the real profile/component writers in isolation: a failed or partial
+    // save must never leave a dirty profile that later overwrites user data.
+    QTemporaryDir staging(QDir(instanceRoot).filePath(".horizon-migration-XXXXXX"));
+    if (!staging.isValid())
+        return false;
+    auto temporarySettings = std::make_unique<INISettingsObject>(QDir(staging.path()).filePath("instance.cfg"));
+    MinecraftInstance temporary(globalSettings, std::move(temporarySettings), staging.path());
+    auto profile = temporary.getPackProfile();
+    profile->buildingFromScratch();
+    if (!profile->setComponentVersion("net.minecraft", Horizon::minecraftVersion(), true) ||
+        !Horizon::installComponent(profile))
+        return false;
+    profile->saveNow();
+
+    const QString patchRelative = QStringLiteral("patches/") + Horizon::componentUid() + QStringLiteral(".json");
+    QJsonObject patch;
+    QJsonObject pack;
+    if (!readJsonObject(QDir(staging.path()).filePath(patchRelative), patch) ||
+        !readJsonObject(QDir(staging.path()).filePath("mmc-pack.json"), pack))
+        return false;
+
+    // Validate the persisted output, not just the return values of APIs that
+    // currently cannot report all write failures.
+    const QJsonArray requirements = patch.value("requires").toArray();
+    bool minecraftRequired = false;
+    for (const auto& value : requirements) {
+        const auto requirement = value.toObject();
+        if (requirement.value("uid").toString() == "net.minecraft" &&
+            requirement.value("equals").toString() == Horizon::minecraftVersion())
+            minecraftRequired = true;
+    }
+    bool minecraftPresent = false;
+    bool horizonPresent = false;
+    for (const auto& value : pack.value("components").toArray()) {
+        const auto component = value.toObject();
+        if (component.value("disabled").toBool())
+            continue;
+        if (component.value("uid").toString() == "net.minecraft" &&
+            component.value("version").toString() == Horizon::minecraftVersion())
+            minecraftPresent = true;
+        if (component.value("uid").toString() == Horizon::componentUid() &&
+            component.value("cachedVersion").toString() == Horizon::autoBuild())
+            horizonPresent = true;
+    }
+    if (patch.value("uid").toString() != Horizon::componentUid() ||
+        patch.value("version").toString() != Horizon::autoBuild() ||
+        !patch.value("+traits").toArray().contains(Horizon::trait()) || !minecraftRequired ||
+        pack.value("formatVersion").toInt() != 1 || !minecraftPresent || !horizonPresent)
+        return false;
+
+    const QDir root(instanceRoot);
+    const QString patchDir = root.filePath("patches");
+    const QFileInfo patchDirInfo(patchDir);
+    if (patchDirInfo.isSymLink() || (patchDirInfo.exists() && !patchDirInfo.isDir()))
+        return false;
+    const QString patchPath = root.filePath(patchRelative);
+    const QString packPath = root.filePath("mmc-pack.json");
+    // Check both before publishing either: conflicting profiles or patches
+    // are never deliberately overwritten.
+    if (!matchesOrAbsent(patchPath, patch) || !matchesOrAbsent(packPath, pack))
+        return false;
+    if (!Horizon::moveLegacyGameFolder(instanceRoot))
+        return false;
+    if (!QDir().mkpath(patchDir) || !writeIfAbsent(patchPath, patch) || !writeIfAbsent(packPath, pack))
+        return false;
+    return true;
+}
+
+}  // namespace
+
 std::unique_ptr<BaseInstance> InstanceList::migrateHorizonInstance(std::unique_ptr<SettingsObject> settings, const QString& instanceRoot)
 {
     // Horizon instances used to be their own type, driven by horizon-launcher, with the game in horizon/. Horizon is
     // now a component of an ordinary Minecraft 26.3 instance, which keeps its game in minecraft/.
     qInfo() << "Moving the Horizon instance in" << instanceRoot << "to Minecraft 26.3 with the Horizon component";
-    const QString oldGame = FS::PathCombine(instanceRoot, "horizon");
-    const QString newGame = FS::PathCombine(instanceRoot, "minecraft");
-    if (QFileInfo(oldGame).isDir()) {
-        const QFileInfo destination(newGame);
-        if (destination.exists() || destination.isSymLink() || !QDir().rename(oldGame, newGame)) {
-            qWarning() << "Horizon migration stopped; could not move" << oldGame << "to" << newGame;
-            return std::make_unique<NullInstance>(m_globalSettings, std::move(settings), instanceRoot);
-        }
+    if (!prepareHorizonProfile(m_globalSettings, instanceRoot)) {
+        qWarning() << "Horizon migration stopped; game folder or profile could not be safely migrated in" << instanceRoot;
+        return std::make_unique<NullInstance>(m_globalSettings, std::move(settings), instanceRoot);
     }
-
-    settings->set("InstanceType", "OneSix");
+    if (!settings->set("InstanceType", "OneSix")) {
+        qWarning() << "Horizon migration stopped; could not set the instance type in" << instanceRoot;
+        return std::make_unique<NullInstance>(m_globalSettings, std::move(settings), instanceRoot);
+    }
     auto inst = std::make_unique<MinecraftInstance>(m_globalSettings, std::move(settings), instanceRoot);
-    auto profile = inst->getPackProfile();
-    if (!QFileInfo::exists(FS::PathCombine(instanceRoot, "mmc-pack.json"))) {
-        profile->buildingFromScratch();
-        profile->setComponentVersion("net.minecraft", Horizon::minecraftVersion(), true);
-        if (!Horizon::installComponent(profile))
-            qWarning() << "Could not add the Horizon component to" << instanceRoot;
-        inst->saveNow();
-    }
     // horizon-backend/ held horizon-launcher's own copy of the game; it is no longer used and can be deleted.
     return inst;
 }

@@ -69,7 +69,7 @@ bool HorizonPrepareStep::abort()
 
 void HorizonPrepareStep::executeTask()
 {
-    m_parent->setDetails(tr("Подготовка ресурсов Horizon…"));
+    m_parent->setDetails(tr("Подготовка ресурсов Horizon… (сборка %1)").arg(m_context->buildTag));
     if (m_context->buildTag.isEmpty()) {
         fail(tr("No Horizon build was chosen for this launch."));
         return;

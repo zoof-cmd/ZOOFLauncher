@@ -99,6 +99,7 @@ class AccountList : public QAbstractListModel {
     bool loadList();
     bool loadV3(QJsonObject& root);
     bool saveList();
+    bool takeSaveFailureNotification();
 
     MinecraftAccountPtr defaultAccount() const;
     void setDefaultAccount(MinecraftAccountPtr profileId);
@@ -118,6 +119,7 @@ class AccountList : public QAbstractListModel {
     void listActivityChanged();
     void defaultAccountChanged();
     void activityChanged(bool active);
+    void saveFailed();
 
    public slots:
     /**
@@ -159,6 +161,8 @@ class AccountList : public QAbstractListModel {
      */
     void onDefaultAccountChanged();
 
+    void autosave();
+
     QList<MinecraftAccountPtr> m_accounts;
 
     MinecraftAccountPtr m_defaultAccount;
@@ -171,4 +175,6 @@ class AccountList : public QAbstractListModel {
      * Ignored if m_listFilePath is blank.
      */
     bool m_autosave = false;
+    bool m_saveFailed = false;
+    bool m_saveFailureNotificationPending = false;
 };

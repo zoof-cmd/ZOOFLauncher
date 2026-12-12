@@ -16,6 +16,7 @@
 #include <QTest>
 
 #include <Version.h>
+#include "updater/prismupdater/ReleaseArtifactFilter.h"
 
 class VersionTest : public QObject {
     Q_OBJECT
@@ -81,6 +82,54 @@ class VersionTest : public QObject {
     }
 
    private slots:
+    void test_releaseArtifacts_data()
+    {
+        QTest::addColumn<QString>("platform");
+        QTest::addColumn<bool>("portable");
+        QTest::addColumn<bool>("appimage");
+        QTest::addColumn<QString>("expected");
+
+        QTest::newRow("Linux AppImage") << "Linux-Qt6" << false << true << "ZoofLauncher-Linux-x86_64.AppImage";
+        QTest::newRow("Linux portable") << "Linux-Qt6" << true << false
+                                         << "ZoofLauncher-Linux-Qt6-Portable-11.1.2-zoof.11.tar.gz";
+        QTest::newRow("Windows setup") << "Windows-MSVC-Qt6" << false << false
+                                        << "ZoofLauncher-Windows-MSVC-Setup-11.1.2-zoof.11.exe";
+        QTest::newRow("Windows portable") << "Windows-MSVC-Qt6" << true << false
+                                           << "ZoofLauncher-Windows-MSVC-Portable-11.1.2-zoof.11.zip";
+    }
+
+    void test_releaseArtifacts()
+    {
+        QFETCH(QString, platform);
+        QFETCH(bool, portable);
+        QFETCH(bool, appimage);
+        QFETCH(QString, expected);
+
+        GitHubRelease release{};
+        const QStringList names{
+            "ZoofLauncher-Linux-x86_64.AppImage",
+            "ZoofLauncher-Linux-x86_64.AppImage.zsync",
+            "ZoofLauncher-Linux-Qt6-Portable-11.1.2-zoof.11.tar.gz",
+            "ZoofLauncher-Windows-MSVC-11.1.2-zoof.11.zip",
+            "ZoofLauncher-Windows-MSVC-Portable-11.1.2-zoof.11.zip",
+            "ZoofLauncher-Windows-MSVC-Setup-11.1.2-zoof.11.exe",
+            "ZoofLauncher-11.1.2-zoof.11.tar.gz",
+        };
+        for (const auto& name : names) {
+            GitHubReleaseAsset asset{};
+            asset.name = name;
+            release.assets.append(asset);
+        }
+        const auto selected = validReleaseArtifactsForPlatform(release, platform, portable, appimage, "x86_64");
+        QCOMPARE(selected.size(), 1);
+        QCOMPARE(selected.first().name, expected);
+
+        // A release with only the non-portable Windows archive cannot update an installed copy.
+        GitHubRelease incompatible{};
+        incompatible.assets.append(release.assets.at(3));
+        QVERIFY(validReleaseArtifactsForPlatform(incompatible, "Windows-MSVC-Qt6", false, false, "x86_64").isEmpty());
+    }
+
     void test_versionCompare_data() { setupVersions(); }
 
     void test_versionCompare()

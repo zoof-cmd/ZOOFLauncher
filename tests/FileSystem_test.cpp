@@ -8,6 +8,7 @@
 
 #include <FileSystem.h>
 #include <StringUtils.h>
+#include "../launcher/horizon/HorizonInstanceMigration.h"
 
 #include <filesystem>
 namespace fs = std::filesystem;
@@ -81,6 +82,90 @@ class FileSystemTest : public QObject {
     const QString leadingSlash = "/foo";
 
    private slots:
+    void test_horizonFolderMigration()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QDir dir(root.path());
+        QVERIFY(dir.mkpath("horizon/saves/world"));
+        QFile original(dir.filePath("horizon/saves/world/data"));
+        QVERIFY(original.open(QIODevice::WriteOnly));
+        QCOMPARE(original.write("world data"), qint64(10));
+        original.close();
+
+        QVERIFY(Horizon::moveLegacyGameFolder(root.path()));
+        QVERIFY(!QFileInfo::exists(dir.filePath("horizon")));
+        QFile moved(dir.filePath("minecraft/saves/world/data"));
+        QVERIFY(moved.open(QIODevice::ReadOnly));
+        QCOMPARE(moved.readAll(), QByteArray("world data"));
+        moved.close();
+
+        QVERIFY(Horizon::moveLegacyGameFolder(root.path()));
+        QVERIFY(moved.open(QIODevice::ReadOnly));
+        QCOMPARE(moved.readAll(), QByteArray("world data"));
+    }
+
+    void test_horizonFolderMigrationConflict()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QDir dir(root.path());
+        QVERIFY(dir.mkpath("horizon"));
+        QVERIFY(dir.mkpath("minecraft"));
+        QFile original(dir.filePath("horizon/data"));
+        QVERIFY(original.open(QIODevice::WriteOnly));
+        QCOMPARE(original.write("old"), qint64(3));
+        original.close();
+        QFile existing(dir.filePath("minecraft/data"));
+        QVERIFY(existing.open(QIODevice::WriteOnly));
+        QCOMPARE(existing.write("new"), qint64(3));
+        existing.close();
+
+        QVERIFY(!Horizon::moveLegacyGameFolder(root.path()));
+        QVERIFY(original.open(QIODevice::ReadOnly));
+        QCOMPARE(original.readAll(), QByteArray("old"));
+        QVERIFY(existing.open(QIODevice::ReadOnly));
+        QCOMPARE(existing.readAll(), QByteArray("new"));
+    }
+
+    void test_horizonFolderMigrationMissing()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QVERIFY(!Horizon::moveLegacyGameFolder(root.path()));
+    }
+
+    void test_horizonFolderMigrationDestinationFile()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QDir dir(root.path());
+        QVERIFY(dir.mkpath("horizon"));
+        QFile destination(dir.filePath("minecraft"));
+        QVERIFY(destination.open(QIODevice::WriteOnly));
+        QCOMPARE(destination.write("keep"), qint64(4));
+        destination.close();
+        QVERIFY(!Horizon::moveLegacyGameFolder(root.path()));
+        QVERIFY(QFileInfo(dir.filePath("horizon")).isDir());
+        QVERIFY(destination.open(QIODevice::ReadOnly));
+        QCOMPARE(destination.readAll(), QByteArray("keep"));
+    }
+
+    void test_horizonFolderMigrationSourceFile()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QDir dir(root.path());
+        QFile source(dir.filePath("horizon"));
+        QVERIFY(source.open(QIODevice::WriteOnly));
+        QCOMPARE(source.write("keep"), qint64(4));
+        source.close();
+        QVERIFY(!Horizon::moveLegacyGameFolder(root.path()));
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        QCOMPARE(source.readAll(), QByteArray("keep"));
+        QVERIFY(!QFileInfo::exists(dir.filePath("minecraft")));
+    }
+
     void test_pathCombine()
     {
         QCOMPARE(QString("/foo/foo"), FS::PathCombine(bothSlash, bothSlash));

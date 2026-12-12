@@ -264,8 +264,7 @@ void AccountList::accountActivityChanged(bool active)
 void AccountList::onListChanged()
 {
     if (m_autosave)
-        // TODO: Alert the user if this fails.
-        saveList();
+        autosave();
 
     emit listChanged();
 }
@@ -273,9 +272,25 @@ void AccountList::onListChanged()
 void AccountList::onDefaultAccountChanged()
 {
     if (m_autosave)
-        saveList();
+        autosave();
 
     emit defaultAccountChanged();
+}
+
+void AccountList::autosave()
+{
+    if (!saveList() && !m_saveFailed) {
+        m_saveFailed = true;
+        m_saveFailureNotificationPending = true;
+        emit saveFailed();
+    }
+}
+
+bool AccountList::takeSaveFailureNotification()
+{
+    const bool pending = m_saveFailureNotificationPending;
+    m_saveFailureNotificationPending = false;
+    return pending;
 }
 
 int AccountList::count() const
@@ -580,6 +595,8 @@ bool AccountList::saveList()
     file.write(doc.toJson());
     file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ReadUser | QFile::WriteUser);
     if (file.commit()) {
+        m_saveFailed = false;
+        m_saveFailureNotificationPending = false;
         qDebug() << "Saved account list to" << m_listFilePath;
         return true;
     } else {

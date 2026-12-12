@@ -189,10 +189,14 @@ bool LaunchTask::abort()
             if (!step->canAbort()) {
                 return false;
             }
+            const auto previousState = state;
+            // The step may finish synchronously and invoke launch callbacks inside abort().
+            state = LaunchTask::Aborted;
             if (step->abort()) {
-                state = LaunchTask::Aborted;
                 return true;
             }
+            state = previousState;
+            return false;
         }
         default:
             break;
