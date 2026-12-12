@@ -62,12 +62,16 @@ QString platformAsset()
 QString expectedSha256(const QByteArray& sums, const QString& fileName)
 {
     static const QRegularExpression line(QStringLiteral("^([0-9a-fA-F]{64})\\s+\\*?(.+)$"));
+    QString result;
     for (const auto& raw : sums.split('\n')) {
         const auto match = line.match(QString::fromUtf8(raw).trimmed());
-        if (match.hasMatch() && match.captured(2).trimmed() == fileName)
-            return match.captured(1).toLower();
+        if (match.hasMatch() && match.captured(2).trimmed() == fileName) {
+            if (!result.isEmpty())
+                return {};
+            result = match.captured(1).toLower();
+        }
     }
-    return {};
+    return result;
 }
 
 QString sha256Of(const QString& path)
@@ -79,6 +83,12 @@ QString sha256Of(const QString& path)
     if (!hash.addData(&file))
         return {};
     return QString::fromLatin1(hash.result().toHex());
+}
+
+bool matchesReleaseChecksum(const QByteArray& sums, const QString& path)
+{
+    const auto expected = expectedSha256(sums, QFileInfo(path).fileName());
+    return !expected.isEmpty() && sha256Of(path) == expected;
 }
 
 QString sdkAsset()
@@ -180,8 +190,70 @@ QStringList pruneBuilds(const QSet<QString>& keep, int keepNewest)
 
 bool isSafeTag(const QString& tag)
 {
-    static const QRegularExpression safe(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"));
+    static const QRegularExpression safe(QStringLiteral("\\A[A-Za-z0-9][A-Za-z0-9._-]{0,127}\\z"));
     return safe.match(tag).hasMatch();
+}
+
+namespace {
+QString uniqueAssetUrl(const QJsonObject& release, const QString& repo, const QString& tag, const QString& name)
+{
+    static const QRegularExpression repository(QStringLiteral("\\A[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*\\z"));
+    static const QRegularExpression fileName(QStringLiteral("\\A[A-Za-z0-9][A-Za-z0-9._-]*\\z"));
+    if (!repository.match(repo).hasMatch() || !fileName.match(name).hasMatch())
+        return {};
+    const QString expected = QStringLiteral("https://github.com/") + repo + QStringLiteral("/releases/download/") + tag
+                             + QLatin1Char('/') + name;
+    QString result;
+    int count = 0;
+    for (const auto& value : release.value("assets").toArray()) {
+        const auto asset = value.toObject();
+        if (asset.value("name").toString() != name)
+            continue;
+        ++count;
+        if (asset.value("browser_download_url").toString() == expected)
+            result = expected;
+    }
+    return count == 1 ? result : QString();
+}
+}  // namespace
+
+std::optional<SdkAssets> sdkAssetsForRelease(const QJsonObject& release, const QString& tag, const QString& repo, const QString& sdkName)
+{
+    if (!isSafeTag(tag) || release.value("tag_name").toString() != tag || release.value("draft").toBool()
+        || sdkName == QLatin1String("horizon-source.tar.gz") || sdkName == QLatin1String("SHA256SUMS"))
+        return std::nullopt;
+    SdkAssets assets { uniqueAssetUrl(release, repo, tag, sdkName),
+                       uniqueAssetUrl(release, repo, tag, QStringLiteral("horizon-source.tar.gz")),
+                       uniqueAssetUrl(release, repo, tag, QStringLiteral("SHA256SUMS")) };
+    if (assets.sdkUrl.isEmpty() || assets.sourceUrl.isEmpty() || assets.sumsUrl.isEmpty())
+        return std::nullopt;
+    return assets;
+}
+
+QString newestSdkNightly(const QJsonArray& releases, const QString& repo, const QString& platformName, const QString& sdkName,
+                         const QString& excludedTag)
+{
+    QString newest;
+    QDateTime latest;
+    for (const auto& value : releases) {
+        const auto release = value.toObject();
+        const QString tag = release.value("tag_name").toString();
+        if (!tag.startsWith(QLatin1String("nightly-")) || tag == excludedTag
+            || !sdkAssetsForRelease(release, tag, repo, sdkName)
+            || platformName == sdkName || platformName == QLatin1String("horizon-source.tar.gz")
+            || platformName == QLatin1String("SHA256SUMS") || uniqueAssetUrl(release, repo, tag, platformName).isEmpty())
+            continue;
+        const QString timestamp = release.value("published_at").toString();
+        static const QRegularExpression zone(QStringLiteral("(?:Z|[+-]\\d{2}:\\d{2})\\z"));
+        const QDateTime published = QDateTime::fromString(timestamp, Qt::ISODate);
+        if (!zone.match(timestamp).hasMatch() || !published.isValid())
+            continue;
+        if (!latest.isValid() || published.toUTC() > latest) {
+            latest = published.toUTC();
+            newest = tag;
+        }
+    }
+    return newest;
 }
 
 QList<Release> playableReleases(const QJsonArray& releases, const QString& platformAsset)

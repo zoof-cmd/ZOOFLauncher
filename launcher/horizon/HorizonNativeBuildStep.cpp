@@ -15,6 +15,7 @@
 #include "launch/LaunchTask.h"
 #include "FileSystem.h"
 #include "archive/ExtractZipTask.h"
+#include "horizon/HorizonComponent.h"
 #include "horizon/HorizonModFiles.h"
 #include "horizon/HorizonModManifest.h"
 #include "minecraft/MinecraftInstance.h"
@@ -92,6 +93,8 @@ HorizonNativeBuildStep::HorizonNativeBuildStep(LaunchTask* parent,
 
 HorizonNativeBuildStep::~HorizonNativeBuildStep()
 {
+    if (m_offer)
+        m_offer->deleteLater();
     if (m_process && m_process->state() != QProcess::NotRunning) {
         m_process->kill();
         m_process->waitForFinished(3000);
@@ -123,8 +126,14 @@ bool HorizonNativeBuildStep::haveInputs() const
 
 bool HorizonNativeBuildStep::abort()
 {
-    if (m_job)
+    if (m_offer) {
+        m_offer->disconnect(this);
+        m_offer->close();
+    }
+    if (m_job) {
+        m_job->disconnect(this);
         m_job->abort();
+    }
     if (m_extract)
         m_extract->abort();
     if (m_process && m_process->state() != QProcess::NotRunning)
@@ -149,20 +158,16 @@ void HorizonNativeBuildStep::executeTask()
                 "Native Mods page to allow them, or turn the native mods off."));
         return;
     }
-    if (!QFileInfo(program()).isFile()) {
-        fail(tr("Horizon %1 can't build native mods (it has no horizon-native-build). Turn the native mods off, or "
-                "wait for a newer Horizon build.")
-                 .arg(m_context->buildTag));
+    if (!Horizon::isSafeTag(m_context->buildTag) || Horizon::sdkAsset().isEmpty()) {
+        fail(tr("Не удалось определить сборку Horizon или платформу для загрузки SDK."));
         return;
     }
-    if (haveInputs()) {
+    if (QFileInfo(program()).isFile() && haveInputs()) {
         prepareMixins();
         return;
     }
     if (m_mode == Net::Mode::Offline) {
-        fail(tr("Building native mods needs Horizon %1's mod SDK, which is downloaded online. Launch online once, or turn "
-                "the native mods off.")
-                 .arg(m_context->buildTag));
+        fail(tr("Для нативных модов нужны SDK и инструменты этой сборки. Запустите Horizon с подключением к сети или отключите нативные моды."));
         return;
     }
     fetchRelease();
@@ -170,20 +175,30 @@ void HorizonNativeBuildStep::executeTask()
 
 void HorizonNativeBuildStep::fetchRelease()
 {
-    const QString repo = APPLICATION->settings()->get("HorizonBuildsRepo").toString().trimmed();
-    if (repo.isEmpty() || repo.count('/') != 1) {
+    m_repo = APPLICATION->settings()->get("HorizonBuildsRepo").toString().trimmed();
+    static const QRegularExpression repoPattern(QStringLiteral("^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$"));
+    if (!repoPattern.match(m_repo).hasMatch() || m_repo.endsWith("/.") || m_repo.endsWith("/..")) {
         fail(tr("No Horizon builds repository is set (Settings > APIs)."));
+        return;
+    }
+    if (!QFileInfo(program()).isFile()) {
+        findSdkNightly();
         return;
     }
     setStatus(tr("Looking for Horizon %1's mod SDK...").arg(m_context->buildTag));
     m_job = makeShared<NetJob>(tr("Horizon release"), APPLICATION->network());
+    m_job->setAskRetry(false);
     auto [download, response] = Net::Download::makeByteArray(
-        QUrl(QStringLiteral("https://api.github.com/repos/%1/releases/tags/%2").arg(repo, m_context->buildTag)));
+        QUrl(QStringLiteral("https://api.github.com/repos/%1/releases/tags/%2").arg(m_repo, m_context->buildTag)));
     m_releaseJson = response;
     m_job->addNetAction(download);
     connect(m_job.get(), &Task::succeeded, this, &HorizonNativeBuildStep::releaseFetched);
-    connect(m_job.get(), &Task::failed, this,
-            [this](const QString& reason) { fail(tr("Could not find Horizon %1's release: %2").arg(m_context->buildTag, reason)); });
+    connect(m_job.get(), &Task::failed, this, [this, download](const QString&) {
+        if (download->replyStatusCode() == 404)
+            findSdkNightly();
+        else
+            fail(tr("Не удалось проверить SDK сборки %1. Проверьте подключение к GitHub и повторите запуск.").arg(m_context->buildTag));
+    });
     m_job->start();
 }
 
@@ -191,32 +206,14 @@ void HorizonNativeBuildStep::releaseFetched()
 {
     const auto release = QJsonDocument::fromJson(*m_releaseJson).object();
     const QString sdkAsset = Horizon::sdkAsset();
-    QString sdkUrl, sourceUrl, sumsUrl;
-    for (const auto& value : release.value("assets").toArray()) {
-        const auto asset = value.toObject();
-        const QString name = asset.value("name").toString();
-        const QString url = asset.value("browser_download_url").toString();
-        if (name == sdkAsset)
-            sdkUrl = url;
-        else if (name == sourceAsset)
-            sourceUrl = url;
-        else if (name == QLatin1String("SHA256SUMS"))
-            sumsUrl = url;
+    if (release.value("tag_name").toString() != m_context->buildTag || !release.value("assets").isArray() ||
+        release.value("draft").toBool()) {
+        fail(tr("GitHub не подтвердил релиз выбранной сборки Horizon. Загрузка SDK остановлена."));
+        return;
     }
-    if (sdkUrl.isEmpty() || sourceUrl.isEmpty() || sumsUrl.isEmpty()) {
-        QString hint = tr("Для сборки %1 нет полного комплекта SDK под эту платформу. Без нативных модов он не нужен.")
-                           .arg(m_context->buildTag);
-        for (const auto& tag : Horizon::installedBuilds()) {
-            if (tag != m_context->buildTag &&
-                QFileInfo(QDir(Horizon::buildDir(tag)).filePath(Horizon::executableName("horizon-native-build"))).isFile() &&
-                QFileInfo(QDir(Horizon::sdkDir(tag)).filePath(prebuiltIdentity)).isFile() && QFileInfo(Horizon::sourceArchive(tag)).isFile()) {
-                hint += tr(" В разделе «Версия» можно выбрать %1: для неё SDK уже установлен.").arg(tag);
-                break;
-            }
-        }
-        hint += tr(" Либо отключите нативные моды и повторите запуск.");
-        m_parent->setDetails(hint);
-        fail(hint);
+    const auto inputs = Horizon::sdkAssetsForRelease(release, m_context->buildTag, m_repo, sdkAsset);
+    if (!inputs) {
+        findSdkNightly();
         return;
     }
 
@@ -228,14 +225,97 @@ void HorizonNativeBuildStep::releaseFetched()
     setStatus(tr("Downloading Horizon %1's mod SDK...").arg(m_context->buildTag));
     emit logLine(tr("Downloading Horizon %1's mod SDK and source (once per build)").arg(m_context->buildTag), MessageLevel::Launcher);
     m_job = makeShared<NetJob>(tr("Horizon %1 mod SDK").arg(m_context->buildTag), APPLICATION->network());
-    m_job->addNetAction(Net::Download::makeFile(QUrl(sumsUrl), FS::PathCombine(m_downloadDir, "SHA256SUMS")));
-    m_job->addNetAction(Net::Download::makeFile(QUrl(sdkUrl), FS::PathCombine(m_downloadDir, sdkAsset)));
-    m_job->addNetAction(Net::Download::makeFile(QUrl(sourceUrl), FS::PathCombine(m_downloadDir, sourceAsset)));
+    m_job->addNetAction(Net::Download::makeFile(QUrl(inputs->sumsUrl), FS::PathCombine(m_downloadDir, "SHA256SUMS")));
+    m_job->addNetAction(Net::Download::makeFile(QUrl(inputs->sdkUrl), FS::PathCombine(m_downloadDir, sdkAsset)));
+    m_job->addNetAction(Net::Download::makeFile(QUrl(inputs->sourceUrl), FS::PathCombine(m_downloadDir, sourceAsset)));
     connect(m_job.get(), &Task::progress, this, &Task::setProgress);
     connect(m_job.get(), &Task::succeeded, this, &HorizonNativeBuildStep::downloadsFinished);
     connect(m_job.get(), &Task::failed, this,
             [this](const QString& reason) { fail(tr("Could not download Horizon %1's mod SDK: %2").arg(m_context->buildTag, reason)); });
     m_job->start();
+}
+
+void HorizonNativeBuildStep::findSdkNightly(int page)
+{
+    if (!isRunning())
+        return;
+    const auto unavailable = tr("В этой сборке нет SDK — обновитесь до nightly, где он есть.");
+    m_parent->setDetails(tr("Поиск Nightly с SDK…"));
+    m_job = makeShared<NetJob>(tr("Поиск Nightly с SDK"), APPLICATION->network());
+    m_job->setAskRetry(false);
+    auto [download, response] = Net::Download::makeByteArray(
+        QUrl(QStringLiteral("https://api.github.com/repos/%1/releases?per_page=100&page=%2").arg(m_repo).arg(page)));
+    m_job->addNetAction(download);
+    connect(m_job.get(), &Task::failed, this, [this, unavailable](const QString&) {
+        fail(unavailable + tr(" Не удалось получить список релизов GitHub."));
+    });
+    connect(m_job.get(), &Task::succeeded, this, [this, page, data = response, unavailable] {
+        if (!isRunning())
+            return;
+        const auto document = QJsonDocument::fromJson(*data);
+        if (!document.isArray()) {
+            fail(unavailable + tr(" GitHub вернул некорректный список релизов."));
+            return;
+        }
+        const auto releases = document.array();
+        // Retain only the best candidate so far: full release notes can be large.
+        auto candidates = releases;
+        if (!m_bestNightly.isEmpty())
+            candidates.append(m_bestNightly);
+        const auto candidate = Horizon::newestSdkNightly(candidates, m_repo, Horizon::platformAsset(), Horizon::sdkAsset(),
+                                                         m_context->buildTag);
+        if (releases.size() == 100) {
+            for (const auto& release : releases) {
+                if (!candidate.isEmpty() && release.toObject().value("tag_name").toString() == candidate)
+                    m_bestNightly = release.toObject();
+            }
+            findSdkNightly(page + 1);
+            return;
+        }
+        if (candidate.isEmpty()) {
+            const auto message = tr("В этой сборке нет SDK для нативных модов. Nightly с SDK для вашей платформы пока нет. "
+                                    "Отключите нативные моды или дождитесь выхода Nightly с SDK.");
+            m_parent->setDetails(message);
+            fail(message);
+            return;
+        }
+        offerSdkNightly(candidate);
+    });
+    m_job->start();
+}
+
+void HorizonNativeBuildStep::offerSdkNightly(const QString& tag)
+{
+    const auto hint = tr("В этой сборке нет SDK — обновитесь до nightly, где он есть.");
+    auto* box = new QMessageBox(QMessageBox::Question, tr("Нативные моды Horizon"), hint, QMessageBox::Cancel,
+                                QApplication::activeWindow());
+    m_offer = box;
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->setTextFormat(Qt::PlainText);
+    box->setInformativeText(tr("Экземпляр: %1\nТекущая сборка: %2\nПоследний Nightly с SDK: %3\n\n"
+                               "Эта версия может быть старше текущей. Закрепить её для этого экземпляра? "
+                               "Затем повторите запуск для загрузки сборки и SDK.")
+                                .arg(m_instance->name(), m_context->buildTag, tag));
+    auto* accept = box->addButton(tr("Перейти на Nightly"), QMessageBox::AcceptRole);
+    box->setDefaultButton(QMessageBox::Cancel);
+    connect(box, &QMessageBox::finished, this, [this, box, accept, tag, hint](int) {
+        m_offer.clear();
+        if (!isRunning())
+            return;
+        if (box->clickedButton() != accept) {
+            fail(hint);
+            return;
+        }
+        if (m_repo != APPLICATION->settings()->get("HorizonBuildsRepo").toString().trimmed() ||
+            !Horizon::isHorizon(m_instance) || !Horizon::setBuild(m_instance->getPackProfile(), tag)) {
+            fail(tr("Не удалось закрепить Nightly. Проверьте настройки экземпляра и повторите запуск."));
+            return;
+        }
+        emit logLine(tr("Выбрана сборка %1 с SDK. Повторите запуск.").arg(tag), MessageLevel::Launcher);
+        emitAborted();
+    });
+    box->setWindowModality(Qt::ApplicationModal);
+    box->show();
 }
 
 void HorizonNativeBuildStep::downloadsFinished()
@@ -249,8 +329,7 @@ void HorizonNativeBuildStep::downloadsFinished()
     const QByteArray sums = sumsFile.readAll();
     sumsFile.close();
     for (const auto& name : { Horizon::sdkAsset(), sourceAsset }) {
-        const QString expected = Horizon::expectedSha256(sums, name);
-        if (expected.isEmpty() || Horizon::sha256Of(FS::PathCombine(m_downloadDir, name)) != expected) {
+        if (!Horizon::matchesReleaseChecksum(sums, FS::PathCombine(m_downloadDir, name))) {
             FS::deletePath(m_downloadDir);
             fail(tr("The download of %1 is damaged: its SHA-256 doesn't match SHA256SUMS.").arg(name));
             return;

@@ -52,12 +52,121 @@ class HorizonMirrorAPITest : public QObject {
     void test_customSourceDownloads_data();
     void test_customSourceDownloads();
     void test_customSourceCancellation();
+    void test_officialSchema();
+    void test_realOfficialSchemaWhenProvided();
+    void test_legacySchemaField();
 
    private:
     void checkPack(const ModPlatform::IndexedPack::Ptr& pack) const;
 
     Horizon::HorizonModIndex m_index;
 };
+
+void HorizonMirrorAPITest::test_legacySchemaField()
+{
+    QFile file(QFINDTESTDATA("../testdata/HorizonMirrorAPI/index.json"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    auto root = QJsonDocument::fromJson(file.readAll()).object();
+    root.insert("schema", 1);
+    Horizon::HorizonModIndex index;
+    QString error;
+    QVERIFY2(index.load(QJsonDocument(root).toJson(), &error), qPrintable(error));
+    QVERIFY(!index.data().officialSchema);
+    QCOMPARE(index.data().mods.size(), 5);
+    const auto packs = HorizonMirrorAPI::packsFrom(index, ModPlatform::ResourceType::Mod, {}, "name", 0);
+    QCOMPARE(packs.size(), 3);
+}
+
+void HorizonMirrorAPITest::test_realOfficialSchemaWhenProvided()
+{
+    const auto path = qgetenv("HORIZON_TEST_REAL_INDEX");
+    if (path.isEmpty())
+        return;
+    QFile file(QString::fromLocal8Bit(path));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto bytes = file.readAll();
+    const auto revoked = QJsonDocument::fromJson(bytes).object().value("revoked").toArray();
+    Horizon::HorizonModIndex index;
+    QString error;
+    QVERIFY2(index.load(bytes, &error), qPrintable(error));
+    QVERIFY(index.data().officialSchema);
+    QVERIFY(!index.data().mods.isEmpty());
+    for (const auto& mod : index.data().mods) {
+        QCOMPARE(mod.game, QStringLiteral("26.3"));
+        QVERIFY(mod.kind != Horizon::HorizonModKind::NativeMod);
+        QVERIFY(index.downloadUrl(mod).startsWith("https://"));
+        QCOMPARE(mod.sha256.size(), 64);
+        for (const auto& value : revoked) {
+            const auto entry = value.toObject();
+            QVERIFY(entry.value("sha256").toString() != mod.sha256);
+            if (entry.value("id").toString() == mod.id) {
+                QVERIFY(entry.contains("sha256") || entry.contains("version"));
+                QVERIFY(entry.value("version").toString() != mod.version);
+            }
+        }
+    }
+}
+
+void HorizonMirrorAPITest::test_officialSchema()
+{
+    const QString hashA(64, QLatin1Char('a'));
+    const QString hashB(64, QLatin1Char('b'));
+    const QString hashC(64, QLatin1Char('c'));
+    auto version = [](QString number, QString hash, QString game = "26.3", QString api = "0.2",
+                      QString url = "https://example.org/release/mod.hmod", QString name = "mod.hmod") {
+        return QJsonObject{ { "version", number }, { "published", "2026-11-22" }, { "game", game }, { "api", api },
+                            { "file", QJsonObject{ { "name", name }, { "url", url }, { "size", 123 }, { "sha256", hash } } } };
+    };
+    auto project = [](QString id, QString kind, QJsonArray versions) {
+        return QJsonObject{ { "id", id }, { "kind", kind }, { "name", id }, { "summary", "summary" },
+                            { "authors", QJsonArray{ "author" } }, { "categories", QJsonArray{} },
+                            { "tags", QJsonArray{} }, { "license", "MIT" }, { "versions", versions } };
+    };
+    QJsonObject root{ { "schema", 1 }, { "generated", "2026-11-22T00:00:00Z" },
+        { "revoked", QJsonArray{ QJsonObject{ { "id", "gone" } },
+                                  QJsonObject{ { "id", "normal" }, { "version", "3" } },
+                                  QJsonObject{ { "id", "normal" }, { "sha256", hashB } } } },
+        { "projects", QJsonArray{
+            project("gone", "mod", QJsonArray{ version("1", hashC) }),
+            project("normal", "mod", QJsonArray{ version("3", hashA), version("2", hashB),
+                                                   version("4", hashA, "26.4"), version("5", hashA, "26.3", "unknown"),
+                                                   version("1", hashC) }),
+            project("native", "native-mod", QJsonArray{ version("1", hashC) }),
+            project("shader", "shader", QJsonArray{ version("1", hashC, "26.3", "0.2", "https://example.org/a.hshader", "a.hshader") }),
+            project("same_hash", "mod", QJsonArray{ version("1", hashB) }),
+            project("http", "mod", QJsonArray{ version("1", hashC, "26.3", "0.2", "http://example.org/mod.hmod") }),
+            project("traversal", "mod", QJsonArray{ version("1", hashC, "26.3", "0.2", "https://example.org/mod.hmod", "../mod.hmod") }),
+            project("bad_hash", "mod", QJsonArray{ version("1", "bad") })
+        } } };
+
+    Horizon::HorizonModIndex index;
+    QString error;
+    QVERIFY2(index.load(QJsonDocument(root).toJson(), &error), qPrintable(error));
+    QVERIFY(index.data().officialSchema);
+    QCOMPARE(index.data().mods.size(), 2);
+    QCOMPARE(index.data().mods.first().id, QStringLiteral("normal"));
+    QCOMPARE(index.data().mods.first().version, QStringLiteral("1"));
+    QCOMPARE(index.downloadUrl(index.data().mods.first()), QStringLiteral("https://example.org/release/mod.hmod"));
+    const auto packs = CustomModSourceAPI::packsFrom({ index.data() }, ModPlatform::ResourceType::Mod, {}, "name", 0);
+    QCOMPARE(packs.size(), 1);
+    QCOMPARE(packs.first()->versions.first().downloadUrl, index.downloadUrl(index.data().mods.first()));
+    QCOMPARE(packs.first()->versions.first().hash, hashC);
+    QCOMPARE(packs.first()->versions.first().hash_type, QStringLiteral("sha256"));
+    const auto primary = HorizonMirrorAPI::packsFrom(index, ModPlatform::ResourceType::Mod, {}, "name", 0);
+    QCOMPARE(primary.size(), 1);
+    QCOMPARE(primary.first()->versions.first().downloadUrl, index.downloadUrl(index.data().mods.first()));
+    const auto shaders = CustomModSourceAPI::packsFrom({ index.data() }, ModPlatform::ResourceType::ShaderPack, {}, "name", 0);
+    QCOMPARE(shaders.size(), 1);
+    QCOMPARE(shaders.first()->versions.first().fileId.toString(), QStringLiteral("shader"));
+
+    root.insert("revoked", QJsonArray{ QJsonObject{ { "id", "normal" }, { "sha256", 42 } } });
+    QVERIFY(!index.load(QJsonDocument(root).toJson(), &error));
+    QVERIFY(index.data().mods.isEmpty());
+    root.remove("revoked");
+    QVERIFY(!index.load(QJsonDocument(root).toJson(), &error));
+    root.insert("schema", 2);
+    QVERIFY(!index.load(QJsonDocument(root).toJson(), &error));
+}
 
 void HorizonMirrorAPITest::initTestCase()
 {

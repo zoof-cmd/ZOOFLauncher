@@ -3,6 +3,8 @@
 #pragma once
 
 #include <QProcess>
+#include <QPointer>
+#include <QJsonObject>
 #include <QString>
 
 #include "horizon/HorizonBuilds.h"
@@ -12,6 +14,7 @@
 
 class MinecraftInstance;
 class NetJob;
+class QMessageBox;
 
 /*!
  * Builds the instance's native mods into the game, between preparing the resources and starting it.
@@ -22,7 +25,7 @@ class NetJob;
  * game build with the mods (under <data>/horizon/native), started instead of the plain build; with nothing new to
  * compile it is found again in seconds.
  *
- * Without native mods turned on, or without permission to run them, nothing happens and the plain build plays.
+ * Without enabled native mods this step is skipped. Without consent it stops the launch.
  */
 class HorizonNativeBuildStep : public LaunchStep {
     Q_OBJECT
@@ -40,6 +43,8 @@ class HorizonNativeBuildStep : public LaunchStep {
    private:
     void fetchRelease();
     void releaseFetched();
+    void findSdkNightly(int page = 1);
+    void offerSdkNightly(const QString& tag);
     void downloadsFinished();
     void unpackSdk();
     //! Puts horizon-mixins in the build's home when it isn't there yet, then runs the build.
@@ -59,6 +64,9 @@ class HorizonNativeBuildStep : public LaunchStep {
     shared_qobject_ptr<NetJob> m_job;
     Task::Ptr m_extract;
     QByteArray* m_releaseJson = nullptr;  // owned by the download in m_job
+    QString m_repo;
+    QJsonObject m_bestNightly;
+    QPointer<QMessageBox> m_offer;
     QString m_downloadDir;
     QString m_sdkStaging;
     QByteArray m_stdoutBuffer;

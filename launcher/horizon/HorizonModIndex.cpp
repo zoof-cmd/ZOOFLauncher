@@ -21,6 +21,10 @@
 #include <QDebug>
 #include <QJsonParseError>
 #include <QRegularExpression>
+#include <QSet>
+
+#include <cmath>
+#include <limits>
 
 #include "Json.h"
 
@@ -134,6 +138,101 @@ HorizonMod parseModEntry(const QJsonObject& object)
     return mod;
 }
 
+HorizonModIndexData parseOfficialIndex(const QJsonObject& root)
+{
+    if (!root.value("schema").isDouble() || root.value("schema").toDouble() != 1)
+        throw Json::JsonException("unsupported official index schema");
+
+    HorizonModIndexData index;
+    index.officialSchema = true;
+    index.generatedAt = requireNonEmptyString(root, "generated");
+    QSet<QString> revokedProjects;
+    QSet<QString> revokedVersions;
+    QSet<QString> revokedHashes;
+    const auto revoked = Json::requireIsType<QJsonArray>(root, "revoked");
+    for (const auto& value : revoked) {
+        const auto entry = Json::requireIsType<QJsonObject>(value, "revoked entry");
+        const auto id = requireNonEmptyString(entry, "id");
+        if (!kIdPattern.match(id).hasMatch())
+            throw Json::JsonException("invalid revoked id");
+        const bool hasVersion = entry.contains("version");
+        const bool hasHash = entry.contains("sha256");
+        if (!hasVersion && !hasHash)
+            revokedProjects.insert(id);
+        if (hasVersion)
+            revokedVersions.insert(id + QLatin1Char('\n') + requireNonEmptyString(entry, "version"));
+        if (hasHash) {
+            const auto hash = requireNonEmptyString(entry, "sha256");
+            if (!kSha256Pattern.match(hash).hasMatch())
+                throw Json::JsonException("invalid revoked sha256");
+            revokedHashes.insert(hash);
+        }
+    }
+
+    const auto projects = Json::requireIsType<QJsonArray>(root, "projects");
+    for (int i = 0; i < projects.size(); ++i) {
+        try {
+            const auto project = Json::requireIsType<QJsonObject>(projects.at(i), "project");
+            const auto id = requireNonEmptyString(project, "id");
+            if (revokedProjects.contains(id))
+                continue;
+            const auto kind = requireNonEmptyString(project, "kind");
+            // Only the currently supported, known 26.3 ABI is considered installable.
+            // In particular, native-1 pins exact commits that this index cannot verify.
+            if (kind != QLatin1String("mod") && kind != QLatin1String("shader"))
+                continue;
+            const auto versions = Json::requireIsType<QJsonArray>(project, "versions");
+            for (const auto& item : versions) {
+                try {
+                    const auto version = Json::requireIsType<QJsonObject>(item, "version");
+                    const auto number = requireNonEmptyString(version, "version");
+                    const auto file = Json::requireIsType<QJsonObject>(version, "file");
+                    const auto hash = requireNonEmptyString(file, "sha256");
+                    if (revokedVersions.contains(id + QLatin1Char('\n') + number) || revokedHashes.contains(hash))
+                        continue;
+                    if (requireNonEmptyString(version, "game") != QLatin1String("26.3") ||
+                        requireNonEmptyString(version, "api") != QLatin1String("0.2"))
+                        continue;
+                    const auto fileName = requireNonEmptyString(file, "name");
+                    const auto size = file.value("size");
+                    if (!size.isDouble() || size.toDouble() < 0 || size.toDouble() > std::numeric_limits<int>::max() ||
+                        std::floor(size.toDouble()) != size.toDouble())
+                        continue;
+                    if (!fileName.endsWith(kind == QLatin1String("mod") ? QLatin1String(".hmod") : QLatin1String(".hshader")))
+                        continue;
+                    const QUrl url(requireNonEmptyString(file, "url"), QUrl::StrictMode);
+                    if (!url.isValid() || url.scheme() != QLatin1String("https") || url.host().isEmpty() ||
+                        !url.userInfo().isEmpty())
+                        continue;
+                    QJsonObject flat = project;
+                    flat.insert("version", number);
+                    flat.insert("published", version.value("published"));
+                    flat.insert("game", version.value("game"));
+                    flat.insert("file", fileName);
+                    flat.insert("sha256", hash);
+                    flat.insert("size", file.value("size"));
+                    flat.insert("runtime", kind == QLatin1String("mod") ? QStringLiteral("wasm") : QStringLiteral("shader"));
+                    flat.insert("uses_mixins", false);
+                    flat.insert("requires_sdk", false);
+                    flat.insert("status", QStringLiteral("available"));
+                    auto mod = parseModEntry(flat);
+                    mod.fileUrl = url.toString(QUrl::FullyEncoded);
+                    index.mods.append(mod);
+                    break;
+                } catch (const Json::JsonException&) {
+                    // A broken version must not prevent a later valid version being used.
+                }
+            }
+        } catch (const Json::JsonException& e) {
+            HorizonModIndexData::SkippedMod skipped;
+            skipped.index = i;
+            skipped.reason = QString("projects[%1]: %2").arg(i).arg(e.cause());
+            index.skipped.append(skipped);
+        }
+    }
+    return index;
+}
+
 bool modMatchesQuery(const HorizonMod& mod, const QString& token)
 {
     const QString needle = token.toLower();
@@ -197,6 +296,11 @@ bool HorizonModIndex::load(const QByteArray& data, QString* error)
     QJsonObject root = doc.object();
 
     try {
+        if (root.contains("projects") || (root.contains("schema") && !root.contains("mods"))) {
+            m_data = parseOfficialIndex(root);
+            m_loaded = true;
+            return true;
+        }
         HorizonModIndexData index;
         index.generatedAt = requireNonEmptyString(root, "generated_at");
         index.sourceCommit = requireNonEmptyString(root, "source_commit");
@@ -263,7 +367,7 @@ bool HorizonModIndex::loaded() const
 
 QString HorizonModIndex::downloadUrl(const HorizonMod& mod) const
 {
-    return m_data.mirrorBase + "/files/" + QUrl::toPercentEncoding(mod.file);
+    return mod.fileUrl.isEmpty() ? m_data.mirrorBase + "/files/" + QUrl::toPercentEncoding(mod.file) : mod.fileUrl;
 }
 
 HorizonModInstallRoute HorizonModIndex::installRoute(const HorizonMod& mod) const

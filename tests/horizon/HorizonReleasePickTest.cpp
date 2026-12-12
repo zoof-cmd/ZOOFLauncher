@@ -34,6 +34,21 @@ QJsonObject makeRelease(const QString& tag,
 const QString platformAsset = QStringLiteral("horizon-linux-x86_64.tar.gz");
 const QDateTime now = QDateTime::fromString(QStringLiteral("2026-12-02T12:00:00Z"), Qt::ISODate);
 
+QJsonObject sdkRelease(const QString& tag, const QString& platform, const QString& sdk,
+                       const QString& published = QStringLiteral("2026-12-01T10:00:00Z"))
+{
+    auto release = makeRelease(tag, published, false, false, { platform, sdk, "horizon-source.tar.gz", "SHA256SUMS" });
+    auto assets = release.value("assets").toArray();
+    for (int i = 0; i < assets.size(); ++i) {
+        auto asset = assets[i].toObject();
+        asset["browser_download_url"] = QStringLiteral("https://github.com/owner/repo/releases/download/") + tag
+                                        + QLatin1Char('/') + asset.value("name").toString();
+        assets[i] = asset;
+    }
+    release["assets"] = assets;
+    return release;
+}
+
 }  // namespace
 
 class HorizonReleasePickTest : public QObject {
@@ -60,7 +75,136 @@ private slots:
     void test_stable_all_this_week_picks_newest();
     void test_skips_invalid_candidates();
     void test_empty_array_returns_empty();
+    void test_sdk_assets();
+    void test_sdk_invalid_assets();
+    void test_sdk_nightly();
+    void test_duplicate_checksums();
+    void test_sdk_checksum_rejects_changed_download();
 };
+
+void HorizonReleasePickTest::test_sdk_checksum_rejects_changed_download()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QByteArray sha256OfAbc("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    for (const auto* name : { "horizon-source.tar.gz", "horizon-sdk-linux-x86_64.tar.gz", "horizon-sdk-windows-x64.tar.gz" }) {
+        QFile archive(dir.filePath(name));
+        const auto sums = sha256OfAbc + "  " + name + "\n";
+        QVERIFY(!Horizon::matchesReleaseChecksum(sums, archive.fileName()));
+        QVERIFY(archive.open(QIODevice::WriteOnly));
+        QCOMPARE(archive.write("abc"), qint64(3));
+        archive.close();
+        QVERIFY(Horizon::matchesReleaseChecksum(sums, archive.fileName()));
+        QVERIFY(!Horizon::matchesReleaseChecksum(sha256OfAbc + "  other.tar.gz\n", archive.fileName()));
+        QVERIFY(archive.open(QIODevice::Append));
+        QCOMPARE(archive.write("!"), qint64(1));
+        archive.close();
+        QVERIFY(!Horizon::matchesReleaseChecksum(sums, archive.fileName()));
+    }
+}
+
+void HorizonReleasePickTest::test_sdk_assets()
+{
+    for (const auto& names : { qMakePair(QStringLiteral("horizon-linux-x86_64.tar.gz"), QStringLiteral("horizon-sdk-linux-x86_64.tar.gz")),
+                               qMakePair(QStringLiteral("horizon-windows-x64.zip"), QStringLiteral("horizon-sdk-windows-x64.tar.gz")) }) {
+        const QString tag = QStringLiteral("nightly-2026-12-01-abc123");
+        const auto release = sdkRelease(tag, names.first, names.second);
+        const auto assets = Horizon::sdkAssetsForRelease(release, tag, QStringLiteral("owner/repo"), names.second);
+        QVERIFY(assets.has_value());
+        const QString prefix = QStringLiteral("https://github.com/owner/repo/releases/download/") + tag + QLatin1Char('/');
+        QCOMPARE(assets->sdkUrl, prefix + names.second);
+        QCOMPARE(assets->sourceUrl, prefix + QStringLiteral("horizon-source.tar.gz"));
+        QCOMPARE(assets->sumsUrl, prefix + QStringLiteral("SHA256SUMS"));
+    }
+}
+
+void HorizonReleasePickTest::test_sdk_invalid_assets()
+{
+    const QString tag = QStringLiteral("nightly-2026-12-01");
+    const QString sdk = QStringLiteral("horizon-sdk-linux-x86_64.tar.gz");
+    const auto valid = sdkRelease(tag, platformAsset, sdk);
+    auto accepts = [&](const QJsonObject& r, const QString& t = QStringLiteral("nightly-2026-12-01")) {
+        return Horizon::sdkAssetsForRelease(r, t, QStringLiteral("owner/repo"), sdk).has_value();
+    };
+    QVERIFY(!accepts(valid, QStringLiteral("../bad")));
+    QVERIFY(!accepts(valid, QStringLiteral("nightly-other")));
+    auto bad = valid;
+    bad.remove("tag_name");
+    QVERIFY(!accepts(bad));
+    bad = valid;
+    bad["draft"] = true;
+    QVERIFY(!accepts(bad));
+    const auto original = valid.value("assets").toArray();
+    for (int index = 1; index < 4; ++index) {
+        auto missing = original;
+        missing.removeAt(index);
+        bad = valid;
+        bad["assets"] = missing;
+        QVERIFY(!accepts(bad));
+        auto duplicate = original;
+        duplicate.append(original[index]);
+        bad["assets"] = duplicate;
+        QVERIFY(!accepts(bad));
+        for (const QString& suffix : { QStringLiteral("?x=1"), QStringLiteral("#fragment"), QStringLiteral("/other") }) {
+            auto altered = original;
+            auto asset = altered[index].toObject();
+            asset["browser_download_url"] = asset.value("browser_download_url").toString() + suffix;
+            altered[index] = asset;
+            bad["assets"] = altered;
+            QVERIFY(!accepts(bad));
+        }
+    }
+    auto altered = original;
+    auto asset = altered[1].toObject();
+    asset["browser_download_url"] = QStringLiteral("https://user@github.com/owner/repo/releases/download/") + tag + QLatin1Char('/') + sdk;
+    altered[1] = asset;
+    bad = valid;
+    bad["assets"] = altered;
+    QVERIFY(!accepts(bad));
+}
+
+void HorizonReleasePickTest::test_sdk_nightly()
+{
+    const QString sdk = QStringLiteral("horizon-sdk-linux-x86_64.tar.gz");
+    const QString repo = QStringLiteral("owner/repo");
+    auto pick = [&](const QJsonArray& releases, const QString& excluded = QString()) {
+        return Horizon::newestSdkNightly(releases, repo, platformAsset, sdk, excluded);
+    };
+    const auto old = sdkRelease("nightly-old", platformAsset, sdk, "2026-12-01T11:00:00+02:00");
+    const auto latest = sdkRelease("nightly-new", platformAsset, sdk, "2026-12-01T10:00:00Z");
+    QCOMPARE(pick({ latest, old }), QStringLiteral("nightly-new"));
+    QCOMPARE(pick({ latest, old }, "nightly-new"), QStringLiteral("nightly-old"));
+    QVERIFY(pick({ sdkRelease("stable-new", platformAsset, sdk), sdkRelease("not-nightly-new", platformAsset, sdk) }).isEmpty());
+    auto bad = latest;
+    bad["published_at"] = "invalid";
+    QVERIFY(pick({ bad }).isEmpty());
+    bad = latest;
+    auto assets = bad.value("assets").toArray();
+    assets.removeAt(0);
+    bad["assets"] = assets;
+    QVERIFY(pick({ bad }).isEmpty());
+    assets = latest.value("assets").toArray();
+    auto game = assets[0].toObject();
+    game["browser_download_url"] = "https://github.com/owner/repo/releases/download/other/horizon-linux-x86_64.tar.gz";
+    assets[0] = game;
+    bad["assets"] = assets;
+    QVERIFY(pick({ bad }).isEmpty());
+    assets = latest.value("assets").toArray();
+    assets.append(assets[0]);
+    bad["assets"] = assets;
+    QVERIFY(pick({ bad }).isEmpty());
+}
+
+void HorizonReleasePickTest::test_duplicate_checksums()
+{
+    const QByteArray hash(64, 'A');
+    const QByteArray other(64, 'b');
+    QCOMPARE(Horizon::expectedSha256(hash + "  horizon-source.tar.gz\n" + other + " *other\n", "horizon-source.tar.gz"),
+             QString(64, QLatin1Char('a')));
+    QVERIFY(Horizon::expectedSha256(hash + "  horizon-source.tar.gz\n" + other + " *horizon-source.tar.gz\n",
+                                   "horizon-source.tar.gz").isEmpty());
+    QVERIFY(Horizon::expectedSha256("bad hash\n", "horizon-source.tar.gz").isEmpty());
+}
 
 void HorizonReleasePickTest::test_nightly_picks_newest() {
     // Nightly channel should pick the newest by published_at, even if it's not first in the array

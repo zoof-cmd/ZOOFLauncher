@@ -53,7 +53,7 @@ HorizonModKind kindFromString(const QString& kind);
 QString toString(HorizonModRuntime runtime);
 HorizonModRuntime runtimeFromString(const QString& runtime);
 
-/// One entry of the mirror's mods index, already validated.
+/// One validated, installable entry from a mirror or supported schema 1 index.
 struct HorizonMod {
     QString id;
     QString name;
@@ -67,6 +67,8 @@ struct HorizonMod {
     QString published;
     QString game;
     QString file;
+    /// Explicit HTTPS URL in schema 1; empty for the legacy mirror.
+    QString fileUrl;
     QString sha256;
     HorizonModRuntime runtime = HorizonModRuntime::Unknown;
     bool usesMixins = false;
@@ -80,6 +82,7 @@ struct HorizonModIndexData {
     QString generatedAt;
     QString sourceCommit;
     QString mirrorBase;
+    bool officialSchema = false;
     int count = -1;
     QStringList skippedRevoked;
     QList<HorizonMod> mods;
@@ -110,20 +113,20 @@ struct HorizonModInstallRoute {
     QString target;
 };
 
-/// The flat JSON mods index of the Horizon mirror.
+/// A flat mirror index or supported official schema 1 index.
 class HorizonModIndex : public QObject {
     Q_OBJECT
 public:
     explicit HorizonModIndex(QObject* parent = nullptr);
 
-    /// Parses and validates the mirror index. Returns false and sets `error` when the index is not usable.
+    /// Parses and validates the index. Returns false and sets `error` when it is not usable.
     bool load(const QByteArray& data, QString* error = nullptr);
 
     /// The parsed index; empty fields and no mods until `load` succeeded.
     const HorizonModIndexData& data() const;
     bool loaded() const;
 
-    /// The download address of a validated mod: mirror_base + "/files/" + percent-encoded file.
+    /// The validated explicit URL, or the legacy mirror_base/files address.
     QString downloadUrl(const HorizonMod& mod) const;
 
     /// The install folder of a validated mod; datapacks are not installable.

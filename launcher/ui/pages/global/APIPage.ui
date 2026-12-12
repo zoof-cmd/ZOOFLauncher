@@ -662,7 +662,17 @@ https://github.com/user/repo/releases/latest/download/index.json</string>
              </property>
             </widget>
            </item>
-           <item row="4" column="0">
+           <item row="4" column="1">
+            <widget class="QPushButton" name="addPlayHorizon">
+             <property name="autoDefault">
+              <bool>false</bool>
+             </property>
+             <property name="text">
+              <string>Добавить PlayHorizon</string>
+             </property>
+            </widget>
+           </item>
+           <item row="5" column="0">
             <widget class="QLabel" name="horizonSdkMirrorLabel">
              <property name="text">
               <string>Native mod SDK mirror</string>
@@ -672,14 +682,14 @@ https://github.com/user/repo/releases/latest/download/index.json</string>
              </property>
             </widget>
            </item>
-           <item row="4" column="1">
+           <item row="5" column="1">
             <widget class="QLineEdit" name="horizonSdkMirror">
              <property name="placeholderText">
               <string notr="true">https://horizon-mirror.nikitagrimm.de</string>
              </property>
             </widget>
            </item>
-           <item row="5" column="0" colspan="2">
+           <item row="6" column="0" colspan="2">
             <widget class="QLabel" name="horizonNote">
              <property name="text">
               <string>Leave a field empty to use the default.</string>

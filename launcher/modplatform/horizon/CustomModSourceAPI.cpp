@@ -108,7 +108,7 @@ ModPlatform::IndexedPack::Ptr toPack(const HorizonModIndexData& indexData, const
     version.version_type = ModPlatform::IndexedVersionType::Release;
     version.mcVersion = { mod.game.isEmpty() ? QStringLiteral("26.3") : mod.game };
     // Build download URL from mirror_base
-    version.downloadUrl = indexData.mirrorBase + "/files/" + QUrl::toPercentEncoding(mod.file);
+    version.downloadUrl = mod.fileUrl.isEmpty() ? indexData.mirrorBase + "/files/" + QUrl::toPercentEncoding(mod.file) : mod.fileUrl;
     version.date = mod.published;
     version.fileName = mod.file;
     if (mod.kind == HorizonModKind::Mod || mod.kind == HorizonModKind::NativeMod)

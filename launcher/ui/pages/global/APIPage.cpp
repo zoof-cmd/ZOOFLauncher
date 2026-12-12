@@ -95,6 +95,24 @@ APIPage::APIPage(QWidget* parent) : QWidget(parent), ui(new Ui::APIPage)
 
     loadSettings();
 
+    const auto hasPlayHorizon = [this] {
+        const auto lines = ui->horizonCustomModSources->toPlainText().split('\n');
+        for (const auto& line : lines) {
+            if (line.trimmed() == QStringLiteral("https://horizon-rust.github.io/horizon-mods/index.json"))
+                return true;
+        }
+        return false;
+    };
+    const auto updatePlayHorizonButton = [this, hasPlayHorizon] {
+        ui->addPlayHorizon->setEnabled(!hasPlayHorizon());
+    };
+    connect(ui->horizonCustomModSources, &QPlainTextEdit::textChanged, this, updatePlayHorizonButton);
+    connect(ui->addPlayHorizon, &QPushButton::clicked, this, [this, hasPlayHorizon] {
+        if (!hasPlayHorizon())
+            ui->horizonCustomModSources->appendPlainText(QStringLiteral("https://horizon-rust.github.io/horizon-mods/index.json"));
+    });
+    updatePlayHorizonButton();
+
     resetBaseURLNote();
     connect(ui->pasteTypeComboBox, currentIndexChangedSignal, this, &APIPage::updateBaseURLNote);
     connect(ui->baseURLEntry, &QLineEdit::textEdited, this, &APIPage::resetBaseURLNote);

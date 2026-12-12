@@ -4,12 +4,14 @@
 
 #include <QDateTime>
 #include <QJsonArray>
+#include <QJsonObject>
 #include <QList>
 #include <QSet>
 #include <QStringList>
 #include <QString>
 
 #include <memory>
+#include <optional>
 
 /*!
  * Horizon's game builds, shared by every Horizon instance of this launcher.
@@ -51,6 +53,8 @@ QString executableName(const QString& tool);
 QString expectedSha256(const QByteArray& sums, const QString& fileName);
 //! The SHA-256 of the file at `path`, lowercase hex, or empty when it can't be read.
 QString sha256Of(const QString& path);
+//! Only accept a readable file with exactly one matching SHA256SUMS entry.
+bool matchesReleaseChecksum(const QByteArray& sums, const QString& path);
 
 //! True when <dir> is a completely installed build (it holds .installed and horizon-client).
 bool isInstalledBuild(const QString& dir);
@@ -74,6 +78,17 @@ QStringList pruneBuilds(const QSet<QString>& keep, int keepNewest);
 
 //! True when `tag` is safe as one folder name: a letter or digit, then up to 127 letters, digits, dots, underscores or hyphens.
 bool isSafeTag(const QString& tag);
+
+struct SdkAssets {
+    QString sdkUrl, sourceUrl, sumsUrl;
+};
+
+//! Validated, unique SDK, source and checksum download URLs for the exact release tag.
+std::optional<SdkAssets> sdkAssetsForRelease(const QJsonObject& release, const QString& tag, const QString& repo, const QString& sdkName);
+
+//! Newest complete nightly other than excludedTag, or empty when none is suitable.
+QString newestSdkNightly(const QJsonArray& releases, const QString& repo, const QString& platformName, const QString& sdkName,
+                         const QString& excludedTag);
 
 //! One release of the builds repository this computer can play.
 struct Release {
