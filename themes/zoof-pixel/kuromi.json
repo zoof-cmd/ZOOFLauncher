@@ -1,0 +1,10 @@
+{
+  "name": "Куроми — обсидиановые блоки", "widgets": "Fusion",
+  "colors": {
+    "Window": "#241a30", "WindowText": "#f7eaf7", "Base": "#34243f",
+    "AlternateBase": "#46304f", "Text": "#f7eaf7", "Button": "#573b62",
+    "ButtonText": "#fff2fa", "BrightText": "#ffffff", "Link": "#ff8fca",
+    "ToolTipBase": "#34243f", "ToolTipText": "#fff2fa", "Mid": "#8b648f",
+    "Highlight": "#c84b91", "HighlightedText": "#ffffff", "fadeColor": "#c7a6c9", "fadeAmount": 0.38
+  }
+}

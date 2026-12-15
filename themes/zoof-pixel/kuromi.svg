@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 72 72" shape-rendering="crispEdges">
+ <path fill="#241a30" d="M0 0h72v72H0z"/>
+ <path fill="#34243f" d="M0 0h72v7H0zM0 65h72v7H0zM0 7h7v58H0zm65 0h7v58h-7z"/>
+ <path fill="#46304f" d="M8 12h4v4H8zm48 4h4v4h-4zM12 54h4v4h-4zm44 4h4v4h-4zM36 8h4v4h-4z"/>
+ <!-- Pixel hood silhouette -->
+ <path fill="#17131f" d="M17 28h4V16h8v4h8v-4h8v4h8v12h4v24h-4v8H21v-8h-4z"/>
+ <path fill="#6a4775" d="M21 28h4V20h8v4h8v-4h8v8h4v20h-4v8H25v-8h-4z"/>
+ <path fill="#f3c6e6" d="M25 28h4v-4h4v4h8v-4h4v4h4v20h-4v8H29v-8h-4z"/>
+ <path fill="#fff1fa" d="M29 32h4v4h-4zm14 0h4v4h-4z"/>
+ <path fill="#2a1d35" d="M30 33h2v4h-2zm14 0h2v4h-2z"/>
+ <path fill="#d44e96" d="M35 40h4v3h-4z"/>
+ <path fill="#241a30" d="M34 43h6v2h-6z"/>
+ <!-- Hood ears and pixel skull -->
+ <path fill="#17131f" d="M17 28h8v8h-4v-4h-4zm30-8h8v8h-4v-4h-4z"/>
+ <path fill="#ff8fca" d="M27 16h4v4h-4zm18 0h4v4h-4z"/>
+ <path fill="#fff1fa" d="M37 25h2v2h2v-2h2v2h2v2h-2v2h-2v-2h-2v2h-2v-2h-2v-2h2z"/>
+ <path fill="#c84b91" d="M38 28h2v2h-2zm4 0h2v2h-2z"/>
+</svg>

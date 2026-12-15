@@ -6,6 +6,9 @@
     <file alias="zoof-berry-cat/theme.json">zoof-pixel/berry-cat.json</file>
     <file alias="zoof-berry-cat/terrain.svg">zoof-pixel/berry-cat.svg</file>
     <file alias="zoof-berry-cat/themeStyle.css">zoof-pixel/themeStyle.css</file>
+    <file alias="zoof-kuromi/theme.json">zoof-pixel/kuromi.json</file>
+    <file alias="zoof-kuromi/terrain.svg">zoof-pixel/kuromi.svg</file>
+    <file alias="zoof-kuromi/themeStyle.css">zoof-pixel/themeStyle.css</file>
     <file alias="zoof-redstone/theme.json">zoof-pixel/redstone.json</file>
     <file alias="zoof-redstone/terrain.svg">zoof-pixel/redstone.svg</file>
     <file alias="zoof-redstone/themeStyle.css">zoof-pixel/themeStyle.css</file>
