@@ -7,8 +7,10 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 
 #include "Application.h"
+#include "horizon/HorizonGitHubRelease.h"
 #include "horizon/HorizonModIndex.h"
 #include "net/Download.h"
 #include "net/NetJob.h"
@@ -24,6 +26,7 @@ struct IndexCache {
     std::shared_ptr<Horizon::HorizonModIndex> index;
     QString url;
     QDateTime fetched;
+    std::optional<Horizon::HorizonMod> worldAtlas;
 };
 
 IndexCache& cache()
@@ -142,25 +145,47 @@ class HorizonSearchTask : public Task {
         const QString url = APPLICATION->settings()->get("HorizonModIndexUrl").toString().trimmed();
         auto& cached = cache();
         if (cached.index && cached.url == url && cached.fetched.secsTo(QDateTime::currentDateTimeUtc()) < cacheSeconds) {
+            m_worldAtlas = cached.worldAtlas;
             answer(*cached.index);
             return;
         }
+        m_worldAtlas = cached.url == url ? cached.worldAtlas : std::nullopt;
 
         setStatus(tr("Downloading Horizon's mod index..."));
         m_job = makeShared<NetJob>(tr("Horizon mod index"), APPLICATION->network());
         auto [download, response] = Net::Download::makeByteArray(QUrl(url));
+        auto [releaseDownload, releaseResponse] = Net::Download::makeByteArray(QUrl(HorizonGitHubRelease::worldAtlasLatestReleaseUrl()));
         m_job->addNetAction(download);
-        connect(m_job.get(), &Task::succeeded, this, [this, url, response] {
-            auto index = std::make_shared<Horizon::HorizonModIndex>();
+        m_job->addNetAction(releaseDownload);
+        auto finish = [this, url, download, response, releaseDownload, releaseResponse] {
+            const auto failed = m_job->getFailedActions();
             QString error;
-            if (!index->load(*response, &error)) {
-                fail(tr("Horizon's mod index is unreadable: %1").arg(error));
+            if (!failed.contains(releaseDownload.get())) {
+                const auto releaseMod = HorizonGitHubRelease::parseWorldAtlas(*releaseResponse, &error);
+                if (releaseMod)
+                    m_worldAtlas = releaseMod;
+                else
+                    logWarning(tr("Could not load World Atlas from GitHub Releases: %1").arg(error));
+            }
+
+            auto index = std::make_shared<Horizon::HorizonModIndex>();
+            const bool hasIndex = !failed.contains(download.get()) && index->load(*response, &error);
+            if (!hasIndex && !m_worldAtlas) {
+                fail(failed.contains(download.get()) ? tr("Could not download Horizon's mod index.")
+                                                     : tr("Horizon's mod index is unreadable: %1").arg(error));
                 return;
             }
-            cache() = { index, url, QDateTime::currentDateTimeUtc() };
+            if (hasIndex)
+                cache() = { index, url, QDateTime::currentDateTimeUtc(), m_worldAtlas };
             answer(*index);
+        };
+        connect(m_job.get(), &Task::succeeded, this, finish);
+        connect(m_job.get(), &Task::failed, this, [finish, this](const QString& reason) {
+            if (m_job->getFailedActions().isEmpty())
+                fail(reason);
+            else
+                finish();
         });
-        connect(m_job.get(), &Task::failed, this, [this](const QString& reason) { fail(reason); });
         m_job->start();
     }
 
@@ -168,7 +193,8 @@ class HorizonSearchTask : public Task {
     void answer(const Horizon::HorizonModIndex& index)
     {
         auto packs = HorizonMirrorAPI::packsFrom(index, m_args.type, m_args.search.value_or(QString()),
-                                                 m_args.sorting ? m_args.sorting->name : QString(), m_args.offset);
+                                                 m_args.sorting ? m_args.sorting->name : QString(), m_args.offset,
+                                                 m_worldAtlas ? &*m_worldAtlas : nullptr);
         if (m_callbacks.on_succeed)
             m_callbacks.on_succeed(packs);
         emitSucceeded();
@@ -184,6 +210,7 @@ class HorizonSearchTask : public Task {
     ResourceAPI::SearchArgs m_args;
     ResourceAPI::Callback<QList<ModPlatform::IndexedPack::Ptr>> m_callbacks;
     NetJob::Ptr m_job;
+    std::optional<Horizon::HorizonMod> m_worldAtlas;
 };
 
 }  // namespace
@@ -192,12 +219,17 @@ QList<ModPlatform::IndexedPack::Ptr> HorizonMirrorAPI::packsFrom(const Horizon::
                                                                  ModPlatform::ResourceType type,
                                                                  const QString& search,
                                                                  const QString& sorting,
-                                                                 int offset)
+                                                                 int offset,
+                                                                 const Horizon::HorizonMod* extraMod)
 {
     QList<const HorizonMod*> found;
     for (const auto& mod : index.data().mods) {
         if (kindMatches(mod.kind, type) && searchMatches(mod, search.trimmed()))
             found.append(&mod);
+    }
+    if (extraMod && kindMatches(extraMod->kind, type) && searchMatches(*extraMod, search.trimmed()) &&
+        std::none_of(found.cbegin(), found.cend(), [extraMod](const HorizonMod* mod) { return mod->id == extraMod->id; })) {
+        found.append(extraMod);
     }
     if (sorting == QLatin1String("newest")) {
         std::stable_sort(found.begin(), found.end(), [](const HorizonMod* a, const HorizonMod* b) { return a->published > b->published; });

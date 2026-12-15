@@ -8,6 +8,7 @@
 
 namespace Horizon {
 class HorizonModIndex;
+struct HorizonMod;
 }
 
 /*!
@@ -25,7 +26,8 @@ class HorizonMirrorAPI : public ResourceAPI {
                                                           ModPlatform::ResourceType type,
                                                           const QString& search,
                                                           const QString& sorting,
-                                                          int offset);
+                                                          int offset,
+                                                          const Horizon::HorizonMod* extraMod = nullptr);
     static constexpr int pageSize = 25;
 
     //! Forgets the downloaded index, so the next search downloads it again.

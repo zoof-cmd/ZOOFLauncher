@@ -3,6 +3,7 @@
 #include "HorizonCheckUpdate.h"
 #include "Application.h"
 #include "ResourceDownloadTask.h"
+#include "horizon/HorizonGitHubRelease.h"
 #include "horizon/HorizonModIndex.h"
 #include "modplatform/ModIndex.h"
 #include "modplatform/horizon/HorizonMirrorAPI.h"
@@ -10,6 +11,8 @@
 #include "net/NetJob.h"
 #include "settings/SettingsObject.h"
 #include "tasks/ConcurrentTask.h"
+
+#include <utility>
 
 HorizonCheckUpdate::HorizonCheckUpdate(QList<Resource*>& resources,
                                        std::vector<Version>& mcVersions,
@@ -43,21 +46,139 @@ void HorizonCheckUpdate::executeTask()
         return;
     }
 
-    // Download the index (or use cache)
-    const QString url = APPLICATION->settings()->get("HorizonModIndexUrl").toString().trimmed();
+    // Check the official index and every configured custom index. Installed mods from
+    // custom sources keep the same Horizon provider and project id metadata.
+    QStringList urls;
+    const QString officialUrl = APPLICATION->settings()->get("HorizonModIndexUrl").toString().trimmed();
+    if (!officialUrl.isEmpty())
+        urls.append(officialUrl);
+    for (const auto& url : APPLICATION->settings()->get("HorizonCustomModSources").toStringList()) {
+        const QString trimmed = url.trimmed();
+        if (!trimmed.isEmpty() && !urls.contains(trimmed))
+            urls.append(trimmed);
+    }
+    const QString releaseUrl = HorizonGitHubRelease::worldAtlasLatestReleaseUrl();
+    if (!urls.contains(releaseUrl))
+        urls.append(releaseUrl);
     m_job = makeShared<NetJob>(tr("Horizon mod index"), APPLICATION->network());
-    auto [download, response] = Net::Download::makeByteArray(QUrl(url));
-    m_job->addNetAction(download);
-    connect(m_job.get(), &Task::succeeded, this, [this, response] {
-        m_index = std::make_shared<Horizon::HorizonModIndex>();
-        QString error;
-        if (!m_index->load(*response, &error)) {
-            emitFailed(tr("Horizon's mod index is unreadable: %1").arg(error));
+    struct IndexResponse {
+        Net::NetRequest::Ptr request;
+        QByteArray* response;
+        bool worldAtlasRelease;
+        bool githubRelease;
+        QString source;
+    };
+    auto responses = std::make_shared<QList<IndexResponse>>();
+    for (const auto& url : urls) {
+        const QString apiUrl = HorizonGitHubRelease::releaseApiUrl(url);
+        const bool githubRelease = !apiUrl.isEmpty();
+        auto [download, response] = Net::Download::makeByteArray(QUrl(githubRelease ? apiUrl : url));
+        responses->append({ download, response, url == releaseUrl, githubRelease, url });
+        m_job->addNetAction(download);
+    }
+    auto finish = [this, responses] {
+        m_indexes.clear();
+        m_releaseMods.clear();
+        m_worldAtlas.reset();
+        const auto failed = m_job->getFailedActions();
+        int failures = 0;
+        QList<HorizonGitHubRelease::ReleaseAsset> releaseAssets;
+        for (const auto& item : *responses) {
+            if (failed.contains(item.request.get())) {
+                ++failures;
+                continue;
+            }
+            if (item.worldAtlasRelease) {
+                QString error;
+                m_worldAtlas = HorizonGitHubRelease::parseWorldAtlas(*item.response, &error);
+                if (!m_worldAtlas)
+                    ++failures;
+                continue;
+            }
+            if (item.githubRelease) {
+                QString error;
+                auto repositoryParts = QUrl(item.source).path().split('/', Qt::SkipEmptyParts).mid(0, 2);
+                if (repositoryParts.size() == 2 && repositoryParts.last().endsWith(QLatin1String(".git")))
+                    repositoryParts.last().chop(4);
+                const auto assets = HorizonGitHubRelease::parseReleaseAssets(*item.response, repositoryParts.join('/'), &error);
+                if (assets.isEmpty()) {
+                    ++failures;
+                    logWarning(tr("Could not load GitHub release from %1: %2").arg(item.source, error));
+                } else {
+                    releaseAssets.append(assets);
+                }
+                continue;
+            }
+            auto index = std::make_shared<Horizon::HorizonModIndex>();
+            if (!index->load(*item.response)) {
+                ++failures;
+                continue;
+            }
+            m_indexes.append(index);
+        }
+        if (releaseAssets.isEmpty()) {
+            if (m_indexes.isEmpty() && !m_worldAtlas) {
+                emitFailed(tr("Could not load any Horizon mod indexes or GitHub releases."));
+                return;
+            }
+            if (failures)
+                logWarning(tr("Could not load %1 Horizon mod source(s); update results may be incomplete.").arg(failures));
+            checkVersionsResponse();
             return;
         }
-        checkVersionsResponse();
-    });
-    connect(m_job.get(), &Task::failed, this, [this](const QString& reason) { emitFailed(reason); });
+
+        m_tempDir = std::make_shared<QTemporaryDir>();
+        if (!m_tempDir->isValid()) {
+            emitFailed(tr("Could not create a temporary folder for GitHub mod packages."));
+            return;
+        }
+        m_job = makeShared<NetJob>(tr("Horizon GitHub mod packages"), APPLICATION->network());
+        m_job->setAskRetry(false);
+        struct AssetDownload {
+            Net::NetRequest::Ptr request;
+            HorizonGitHubRelease::ReleaseAsset asset;
+            QString path;
+        };
+        auto downloads = std::make_shared<QList<AssetDownload>>();
+        int assetNumber = 0;
+        for (const auto& asset : releaseAssets) {
+            const QString path = m_tempDir->filePath(QStringLiteral("%1-%2").arg(assetNumber++).arg(asset.name));
+            auto download = Net::Download::makeFile(QUrl(asset.url), path);
+            downloads->append({ download, asset, path });
+            m_job->addNetAction(download);
+        }
+        auto readAssets = [this, downloads, failures] {
+            const auto failedAssets = m_job->getFailedActions();
+            int assetFailures = failures;
+            for (const auto& item : *downloads) {
+                if (failedAssets.contains(item.request.get())) {
+                    ++assetFailures;
+                    continue;
+                }
+                QString error;
+                const auto mod = HorizonGitHubRelease::modFromAsset(item.asset, item.path, &error);
+                if (!mod) {
+                    ++assetFailures;
+                    logWarning(tr("Could not read %1 from GitHub release: %2").arg(item.asset.name, error));
+                } else {
+                    m_releaseMods.append(*mod);
+                }
+            }
+            if (m_indexes.isEmpty() && m_releaseMods.isEmpty() && !m_worldAtlas) {
+                emitFailed(tr("Could not load any Horizon mod indexes or GitHub releases."));
+                return;
+            }
+            if (assetFailures)
+                logWarning(
+                    tr("Could not load %1 Horizon source(s) or release asset(s); update results may be incomplete.").arg(assetFailures));
+            checkVersionsResponse();
+        };
+        connect(m_job.get(), &Task::succeeded, this, readAssets);
+        connect(m_job.get(), &Task::failed, this, [readAssets](const QString&) { readAssets(); });
+        m_job->start();
+    };
+    connect(m_job.get(), &Task::succeeded, this, finish);
+    connect(m_job.get(), &Task::failed, this, [finish](const QString&) { finish(); });
     m_job->start();
 }
 
@@ -72,11 +193,29 @@ void HorizonCheckUpdate::checkVersionsResponse()
 
         // Find the mod in the index
         const Horizon::HorizonMod* found = nullptr;
-        for (const auto& mod : m_index->data().mods) {
-            if (mod.id == modId) {
-                found = &mod;
-                break;
+        const Horizon::HorizonModIndex* foundIndex = nullptr;
+        for (const auto& index : m_indexes) {
+            for (const auto& mod : index->data().mods) {
+                if (mod.id == modId) {
+                    found = &mod;
+                    foundIndex = index.get();
+                    break;
+                }
             }
+            if (found)
+                break;
+        }
+        if (!found) {
+            for (const auto& mod : m_releaseMods) {
+                if (mod.id == modId) {
+                    found = &mod;
+                    break;
+                }
+            }
+        }
+        if (modId == QLatin1String("world_atlas") && m_worldAtlas) {
+            found = &*m_worldAtlas;
+            foundIndex = nullptr;
         }
 
         if (!found) {
@@ -114,7 +253,7 @@ void HorizonCheckUpdate::checkVersionsResponse()
             version.version_number = found->version;
             version.version_type = ModPlatform::IndexedVersionType::Release;
             version.mcVersion = { found->game.isEmpty() ? QStringLiteral("26.3") : found->game };
-            version.downloadUrl = m_index->downloadUrl(*found);
+            version.downloadUrl = foundIndex ? foundIndex->downloadUrl(*found) : found->fileUrl;
             version.date = found->published;
             version.fileName = found->file;
             if (found->kind == Horizon::HorizonModKind::Mod || found->kind == Horizon::HorizonModKind::NativeMod)
@@ -133,8 +272,8 @@ void HorizonCheckUpdate::checkVersionsResponse()
                 }
             }
 
-            m_updates.emplace_back(pack->name, currentHash, oldVersion, found->version, version.version_type,
-                                   QString(), ModPlatform::ResourceProvider::HORIZON, downloadTask, resource->enabled());
+            m_updates.emplace_back(pack->name, currentHash, oldVersion, found->version, version.version_type, QString(),
+                                   ModPlatform::ResourceProvider::HORIZON, downloadTask, resource->enabled());
         }
 
         it = m_mappings.erase(it);

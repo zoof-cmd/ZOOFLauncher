@@ -43,6 +43,7 @@ set(CORE_SOURCES
     horizon/HorizonModFiles.h
     horizon/HorizonModFiles.cpp
     horizon/HorizonModManifest.h
+    horizon/HorizonGitHubRelease.h
     horizon/HorizonElyDiscovery.h
     horizon/HorizonElyDiscovery.cpp
     horizon/HorizonGameLaunch.h
@@ -50,6 +51,7 @@ set(CORE_SOURCES
     horizon/HorizonGameStep.h
     horizon/HorizonGameStep.cpp
     horizon/HorizonModManifest.cpp
+    horizon/HorizonGitHubRelease.cpp
     horizon/HorizonModIndex.h
     horizon/HorizonModIndex.cpp
 

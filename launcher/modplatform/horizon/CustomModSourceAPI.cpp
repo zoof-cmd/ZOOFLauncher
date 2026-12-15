@@ -4,11 +4,13 @@
 
 #include <QDateTime>
 #include <QObject>
+#include <QTemporaryDir>
 
 #include <algorithm>
 #include <memory>
 
 #include "Application.h"
+#include "horizon/HorizonGitHubRelease.h"
 #include "horizon/HorizonModIndex.h"
 #include "net/Download.h"
 #include "net/NetJob.h"
@@ -18,12 +20,12 @@
 namespace {
 
 using Horizon::HorizonMod;
-using Horizon::HorizonModKind;
 using Horizon::HorizonModIndexData;
+using Horizon::HorizonModKind;
 
 //! The downloaded indexes, shared by every page and dialog; downloaded again after a while.
 struct IndexCache {
-    QList<std::shared_ptr<Horizon::HorizonModIndex>> indexes;
+    QList<HorizonModIndexData> data;
     QStringList urls;
     QDateTime fetched;
 };
@@ -73,8 +75,9 @@ QString describe(const HorizonMod& mod)
     if (!mod.summary.isEmpty())
         lines << mod.summary.toHtmlEscaped();
     if (mod.kind == HorizonModKind::NativeMod) {
-        lines << QObject::tr("<b>Native mod</b>: Rust source code that is compiled when the game is launched and runs without a "
-                             "sandbox.");
+        lines << QObject::tr(
+            "<b>Native mod</b>: Rust source code that is compiled when the game is launched and runs without a "
+            "sandbox.");
         if (mod.usesMixins)
             lines << QObject::tr("It changes the game's own code, so it works only with the Horizon build it was made for.");
     }
@@ -129,8 +132,10 @@ class CustomModSourceSearchTask : public Task {
         : m_args(std::move(args)), m_callbacks(std::move(callbacks))
     {}
 
-    CustomModSourceSearchTask(ResourceAPI::SearchArgs args, ResourceAPI::Callback<QList<ModPlatform::IndexedPack::Ptr>> callbacks,
-                              QStringList urls, QNetworkAccessManager* network)
+    CustomModSourceSearchTask(ResourceAPI::SearchArgs args,
+                              ResourceAPI::Callback<QList<ModPlatform::IndexedPack::Ptr>> callbacks,
+                              QStringList urls,
+                              QNetworkAccessManager* network)
         : m_args(std::move(args)), m_callbacks(std::move(callbacks)), m_urls(std::move(urls)), m_network(network), m_useCache(false)
     {}
 
@@ -159,57 +164,74 @@ class CustomModSourceSearchTask : public Task {
         }
 
         auto& cached = cache();
-        if (m_useCache && !cached.indexes.isEmpty() && cached.urls == urls &&
+        if (m_useCache && !cached.data.isEmpty() && cached.urls == urls &&
             cached.fetched.secsTo(QDateTime::currentDateTimeUtc()) < cacheSeconds) {
-            QList<HorizonModIndexData> dataList;
-            for (const auto& idx : cached.indexes)
-                dataList.append(idx->data());
-            answer(dataList);
+            answer(cached.data);
             return;
         }
 
-        setStatus(tr("Downloading custom mod indexes..."));
-        m_job = makeShared<NetJob>(tr("Custom mod indexes"), m_useCache ? APPLICATION->network() : m_network);
+        setStatus(tr("Loading custom Horizon mod sources..."));
+        m_job = makeShared<NetJob>(tr("Custom Horizon mod sources"), m_useCache ? APPLICATION->network() : m_network);
         m_job->setAskRetry(false);
-        using Response = std::pair<Net::NetRequest::Ptr, QByteArray*>;
+        struct Response {
+            Net::NetRequest::Ptr request;
+            QByteArray* body;
+            QString source;
+            bool githubRelease;
+        };
         auto responses = std::make_shared<QList<Response>>();
 
         for (const auto& url : urls) {
-            auto [download, response] = Net::Download::makeByteArray(QUrl(url));
-            responses->append({ download, response });
+            const QString apiUrl = HorizonGitHubRelease::releaseApiUrl(url);
+            const bool isRelease = !apiUrl.isEmpty();
+            auto [download, response] = Net::Download::makeByteArray(QUrl(isRelease ? apiUrl : url));
+            responses->append({ download, response, url, isRelease });
             m_job->addNetAction(download);
         }
 
         auto finish = [this, urls, responses] {
             if (m_cancelled)
                 return;
-            QList<std::shared_ptr<Horizon::HorizonModIndex>> indexes;
             QList<HorizonModIndexData> dataList;
+            QList<HorizonGitHubRelease::ReleaseAsset> releaseAssets;
             const auto failed = m_job->getFailedActions();
             int failures = 0;
-            for (const auto& [download, response] : *responses) {
-                if (failed.contains(download.get())) {
+            for (const auto& item : *responses) {
+                if (failed.contains(item.request.get())) {
                     ++failures;
                     continue;
                 }
-                auto index = std::make_shared<Horizon::HorizonModIndex>();
-                if (!index->load(*response)) {
-                    ++failures;
-                    continue;
+                if (item.githubRelease) {
+                    QString error;
+                    auto repositoryParts = QUrl(item.source).path().split('/', Qt::SkipEmptyParts).mid(0, 2);
+                    if (repositoryParts.size() == 2 && repositoryParts.last().endsWith(QLatin1String(".git")))
+                        repositoryParts.last().chop(4);
+                    const QString repository = repositoryParts.join('/');
+                    auto assets = HorizonGitHubRelease::parseReleaseAssets(*item.body, repository, &error);
+                    if (assets.isEmpty()) {
+                        ++failures;
+                        logWarning(tr("Could not load GitHub release from %1: %2").arg(item.source, error));
+                    } else {
+                        releaseAssets.append(assets);
+                    }
+                } else {
+                    auto index = std::make_shared<Horizon::HorizonModIndex>();
+                    if (!index->load(*item.body)) {
+                        ++failures;
+                        continue;
+                    }
+                    dataList.append(index->data());
                 }
-                indexes.append(index);
-                dataList.append(index->data());
             }
-            if (indexes.isEmpty()) {
-                fail(tr("Could not load any custom mod sources. They may be unavailable or contain invalid index data."));
+            if (dataList.isEmpty() && releaseAssets.isEmpty()) {
+                fail(tr("Could not load any custom mod sources. Check the URLs and source availability."));
                 return;
             }
-            if (failures)
-                logWarning(tr("Could not load %1 of %2 custom mod sources. Results are incomplete; the sources may be unavailable or contain invalid index data.")
-                               .arg(failures).arg(urls.size()));
-            else if (m_useCache)
-                cache() = { indexes, urls, QDateTime::currentDateTimeUtc() };
-            answer(dataList);
+            m_pendingData = std::move(dataList);
+            m_pendingAssets = std::move(releaseAssets);
+            m_failures = failures;
+            m_sourceCount = urls.size();
+            downloadReleaseAssets(urls);
         };
         connect(m_job.get(), &Task::succeeded, this, finish);
         connect(m_job.get(), &Task::failed, this, [finish](const QString&) { finish(); });
@@ -233,6 +255,77 @@ class CustomModSourceSearchTask : public Task {
         emitFailed(reason);
     }
 
+    void downloadReleaseAssets(const QStringList& urls)
+    {
+        if (m_cancelled)
+            return;
+        if (m_pendingAssets.isEmpty()) {
+            finishResults(urls);
+            return;
+        }
+        m_tempDir = std::make_shared<QTemporaryDir>();
+        if (!m_tempDir->isValid()) {
+            fail(tr("Could not create a temporary folder for GitHub mod packages."));
+            return;
+        }
+        setStatus(tr("Reading .hmod packages from GitHub Releases..."));
+        m_job = makeShared<NetJob>(tr("GitHub .hmod packages"), m_useCache ? APPLICATION->network() : m_network);
+        m_job->setAskRetry(false);
+        struct AssetDownload {
+            Net::NetRequest::Ptr request;
+            HorizonGitHubRelease::ReleaseAsset asset;
+            QString path;
+        };
+        auto downloads = std::make_shared<QList<AssetDownload>>();
+        int index = 0;
+        for (const auto& asset : m_pendingAssets) {
+            const QString path = m_tempDir->filePath(QStringLiteral("%1-%2.hmod").arg(index++).arg(asset.name));
+            auto download = Net::Download::makeFile(QUrl(asset.url), path);
+            downloads->append({ download, asset, path });
+            m_job->addNetAction(download);
+        }
+        auto finish = [this, downloads, urls] {
+            if (m_cancelled)
+                return;
+            const auto failed = m_job->getFailedActions();
+            for (const auto& item : *downloads) {
+                if (failed.contains(item.request.get())) {
+                    ++m_failures;
+                    continue;
+                }
+                QString error;
+                auto mod = HorizonGitHubRelease::modFromAsset(item.asset, item.path, &error);
+                if (!mod) {
+                    ++m_failures;
+                    logWarning(tr("Could not read %1 from GitHub release: %2").arg(item.asset.name, error));
+                    continue;
+                }
+                HorizonModIndexData data;
+                data.mods.append(*mod);
+                m_pendingData.append(std::move(data));
+            }
+            finishResults(urls);
+        };
+        connect(m_job.get(), &Task::succeeded, this, finish);
+        connect(m_job.get(), &Task::failed, this, [finish](const QString&) { finish(); });
+        m_job->start();
+    }
+
+    void finishResults(const QStringList& urls)
+    {
+        if (m_pendingData.isEmpty()) {
+            fail(tr("Could not load any valid Horizon mods from the configured sources."));
+            return;
+        }
+        if (m_failures)
+            logWarning(tr("Could not load %1 of %2 custom mod sources or release assets; results may be incomplete.")
+                           .arg(m_failures)
+                           .arg(std::max<qsizetype>(m_sourceCount, m_pendingAssets.size())));
+        if (m_useCache && m_failures == 0)
+            cache() = { m_pendingData, urls, QDateTime::currentDateTimeUtc() };
+        answer(m_pendingData);
+    }
+
     ResourceAPI::SearchArgs m_args;
     ResourceAPI::Callback<QList<ModPlatform::IndexedPack::Ptr>> m_callbacks;
     NetJob::Ptr m_job;
@@ -240,6 +333,11 @@ class CustomModSourceSearchTask : public Task {
     QNetworkAccessManager* m_network = nullptr;
     bool m_useCache = true;
     bool m_cancelled = false;
+    std::shared_ptr<QTemporaryDir> m_tempDir;
+    QList<HorizonModIndexData> m_pendingData;
+    QList<HorizonGitHubRelease::ReleaseAsset> m_pendingAssets;
+    int m_failures = 0;
+    int m_sourceCount = 0;
 };
 
 QList<ModPlatform::IndexedPack::Ptr> CustomModSourceAPI::packsFrom(const QList<HorizonModIndexData>& dataList,
@@ -259,8 +357,9 @@ QList<ModPlatform::IndexedPack::Ptr> CustomModSourceAPI::packsFrom(const QList<H
     if (sorting == QLatin1String("newest")) {
         std::stable_sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first->published > b.first->published; });
     } else {
-        std::stable_sort(found.begin(), found.end(),
-                          [](const auto& a, const auto& b) { return QString::compare(a.first->name, b.first->name, Qt::CaseInsensitive) < 0; });
+        std::stable_sort(found.begin(), found.end(), [](const auto& a, const auto& b) {
+            return QString::compare(a.first->name, b.first->name, Qt::CaseInsensitive) < 0;
+        });
     }
 
     QList<ModPlatform::IndexedPack::Ptr> page;
@@ -284,8 +383,10 @@ Task::Ptr CustomModSourceAPI::searchProjects(SearchArgs&& args, Callback<QList<M
     return makeShared<CustomModSourceSearchTask>(std::move(args), std::move(callbacks));
 }
 
-Task::Ptr CustomModSourceAPI::searchSources(SearchArgs args, Callback<QList<ModPlatform::IndexedPack::Ptr>> callbacks,
-                                            QStringList urls, QNetworkAccessManager* network)
+Task::Ptr CustomModSourceAPI::searchSources(SearchArgs args,
+                                            Callback<QList<ModPlatform::IndexedPack::Ptr>> callbacks,
+                                            QStringList urls,
+                                            QNetworkAccessManager* network)
 {
     return makeShared<CustomModSourceSearchTask>(std::move(args), std::move(callbacks), std::move(urls), network);
 }

@@ -653,9 +653,12 @@
            </item>
            <item row="3" column="1">
             <widget class="QPlainTextEdit" name="horizonCustomModSources">
+             <property name="toolTip">
+              <string>Укажите URL индекса модов или GitHub-репозитория. Для репозитория лаунчер покажет .hmod из последнего стабильного Release.</string>
+             </property>
              <property name="placeholderText">
-              <string notr="true">https://example.com/mods/index.json
-https://github.com/user/repo/releases/latest/download/index.json</string>
+               <string notr="true">https://example.com/mods/index.json
+https://github.com/user/repo</string>
              </property>
              <property name="maximumHeight">
               <number>80</number>

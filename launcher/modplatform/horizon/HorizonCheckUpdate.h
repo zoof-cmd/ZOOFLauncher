@@ -2,9 +2,15 @@
 
 #pragma once
 
+#include "horizon/HorizonGitHubRelease.h"
+#include "horizon/HorizonModIndex.h"
 #include "modplatform/CheckUpdateTask.h"
 #include "modplatform/horizon/HorizonMirrorAPI.h"
 #include "net/NetJob.h"
+
+#include <QTemporaryDir>
+
+#include <optional>
 
 class HorizonCheckUpdate : public CheckUpdateTask {
     Q_OBJECT
@@ -25,5 +31,8 @@ class HorizonCheckUpdate : public CheckUpdateTask {
    private:
     NetJob::Ptr m_job = nullptr;
     QHash<QString, Resource*> m_mappings;
-    std::shared_ptr<Horizon::HorizonModIndex> m_index;
+    QList<std::shared_ptr<Horizon::HorizonModIndex>> m_indexes;
+    QList<Horizon::HorizonMod> m_releaseMods;
+    std::shared_ptr<QTemporaryDir> m_tempDir;
+    std::optional<Horizon::HorizonMod> m_worldAtlas;
 };
