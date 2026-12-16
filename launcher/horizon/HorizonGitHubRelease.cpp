@@ -42,7 +42,8 @@ QString releaseApiUrl(const QString& sourceUrl)
     static const QRegularExpression validName(QStringLiteral("^[A-Za-z0-9_.-]+$"));
     if (!validName.match(owner).hasMatch() || !validName.match(repo).hasMatch())
         return {};
-    if (parts.size() > 2 && !(parts.size() == 4 && parts.at(2) == QLatin1String("releases") && parts.at(3) == QLatin1String("latest")))
+    if (parts.size() > 4 || (parts.size() >= 3 && parts.at(2) != QLatin1String("releases")) ||
+        (parts.size() == 4 && parts.at(3) != QLatin1String("latest")))
         return {};
 
     return QStringLiteral("https://api.github.com/repos/%1/%2/releases/latest").arg(owner, repo);

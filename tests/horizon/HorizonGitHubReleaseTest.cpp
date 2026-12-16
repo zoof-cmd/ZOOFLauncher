@@ -106,6 +106,13 @@ void HorizonGitHubReleaseTest::resolvesGitHubRepositoryAndParsesAnyHmodReleaseAs
     QCOMPARE(HorizonGitHubRelease::releaseApiUrl(QStringLiteral("https://github.com/example/awesome-mod.git")),
              QStringLiteral("https://api.github.com/repos/example/awesome-mod/releases/latest"));
     QVERIFY(HorizonGitHubRelease::releaseApiUrl(QStringLiteral("https://github.com.evil.example/example/mod")).isEmpty());
+    QCOMPARE(HorizonGitHubRelease::releaseApiUrl(QStringLiteral("https://github.com/zoof-cmd/horizon-core-api/releases/")),
+             QStringLiteral("https://api.github.com/repos/zoof-cmd/horizon-core-api/releases/latest"));
+    QCOMPARE(HorizonGitHubRelease::releaseApiUrl(QStringLiteral("https://github.com/zoof-cmd/jei-horizon/releases")),
+             QStringLiteral("https://api.github.com/repos/zoof-cmd/jei-horizon/releases/latest"));
+    QCOMPARE(HorizonGitHubRelease::releaseApiUrl(QStringLiteral("https://github.com/zoof-cmd/world-atlas-horizon/releases")),
+             QStringLiteral("https://api.github.com/repos/zoof-cmd/world-atlas-horizon/releases/latest"));
+    QVERIFY(HorizonGitHubRelease::releaseApiUrl(QStringLiteral("https://github.com/example/mod/releases/tag/v1")).isEmpty());
     QVERIFY(HorizonGitHubRelease::releaseApiUrl(QStringLiteral("https://github.com/example")).isEmpty());
 
     const QJsonObject release{

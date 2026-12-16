@@ -4,31 +4,63 @@ InstanceView, PageContainer > QListView, QToolBar QToolButton, QMenu, QStatusBar
 }
 MainWindow, QWidget#centralWidget {
     background-color: palette(window);
-    background-image: url(./terrain.svg);
 }
 InstanceView {
     background-color: palette(base);
-    background-image: url(./terrain.svg);
-    border: 2px solid palette(mid);
+    border-image: url(./scene.png) 0 0 0 0 stretch stretch;
+    border: 1px solid palette(mid);
+    border-radius: 7px;
+}
+InstanceView::item {
+    background-color: palette(base);
+    color: palette(text);
+    border: 1px solid palette(mid);
+    border-radius: 6px;
+}
+InstanceView::item:hover { background-color: palette(alternate-base); }
+InstanceView::item:selected {
+    background-color: palette(highlight);
+    color: palette(highlighted-text);
+    border: 3px double palette(highlighted-text);
 }
 QToolBar#mainToolBar, QToolBar#instanceToolBar, QToolBar#newsToolBar, QStatusBar {
-    background: palette(window);
-    border: 2px solid palette(mid);
-    padding: 3px;
-    spacing: 3px;
+    background-color: palette(window);
+    border: 1px solid palette(mid);
+    border-radius: 5px;
+    padding: 4px;
+    spacing: 4px;
 }
 QToolBar QToolButton {
-    border: 2px outset palette(mid);
-    background: palette(button);
-    color: palette(button-text);
-    padding: 4px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    padding: 5px;
 }
-QToolBar QToolButton:hover:enabled { border-style: solid; border-color: palette(link); }
-QToolBar QToolButton:pressed, QToolBar QToolButton:checked { border-style: inset; }
-QToolBar QToolButton:focus { border-style: dashed; border-color: palette(button-text); }
-QToolBar QToolButton:disabled { border-style: dotted; }
-QToolBar QToolButton#launchInstanceButton:enabled {
-    background: palette(highlight);
+QToolBar#mainToolBar QToolButton:enabled {
+    border-color: palette(mid);
+    background-color: palette(button);
+    color: palette(button-text);
+}
+QToolBar QToolButton:hover:enabled, QToolBar#mainToolBar QToolButton:hover:enabled {
+    background-color: palette(alternate-base);
+    color: palette(text);
+    border-color: palette(link);
+}
+QToolBar QToolButton:checked, QToolBar QToolButton:pressed {
+    border-bottom: 3px solid palette(link);
+    padding-bottom: 3px;
+}
+QToolBar#instanceToolBar QToolButton#launchInstanceButton:enabled {
+    background-color: palette(highlight);
     color: palette(highlighted-text);
     font-weight: bold;
+    border: 2px solid palette(mid);
+    padding: 6px;
+}
+QToolBar#instanceToolBar QToolButton#launchInstanceButton:hover:enabled {
+    border-color: palette(highlighted-text);
+}
+QToolBar QToolButton:focus, QToolBar#mainToolBar QToolButton:enabled:focus,
+QToolBar#instanceToolBar QToolButton#launchInstanceButton:enabled:focus {
+    border: 2px dashed palette(window-text);
+    padding: 4px;
 }
