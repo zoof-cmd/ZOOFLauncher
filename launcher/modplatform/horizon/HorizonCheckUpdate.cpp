@@ -15,6 +15,7 @@
 
 #include <QCryptographicHash>
 #include <QFile>
+#include <QTimer>
 
 #include <utility>
 
@@ -159,6 +160,9 @@ void HorizonCheckUpdate::executeTask()
             emitFailed(tr("Could not create a temporary folder for GitHub mod packages."));
             return;
         }
+        // This runs inside the finished index job's signal: replacing m_job here would free that job under its own
+        // emit. Keep it alive until control returns to the event loop.
+        QTimer::singleShot(0, this, [old = m_job] {});
         m_job = makeShared<NetJob>(tr("Horizon GitHub mod packages"), APPLICATION->network());
         m_job->setAskRetry(false);
         struct AssetDownload {

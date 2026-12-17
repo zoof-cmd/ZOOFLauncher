@@ -92,7 +92,8 @@ void HorizonModFolderPage::checkForUpdates()
         oldFiles.insert(resource->name(), resource->fileinfo().absoluteFilePath());
 
     std::vector<Version> versions;
-    auto check = makeShared<HorizonCheckUpdate>(resources, versions, QList<ModPlatform::ModLoaderType>{}, m_model);
+    // Not makeShared: it takes arguments by value, and the task keeps a reference to the resource list.
+    shared_qobject_ptr<HorizonCheckUpdate> check(new HorizonCheckUpdate(resources, versions, QList<ModPlatform::ModLoaderType>{}, m_model));
     QString failure;
     connect(check.get(), &CheckUpdateTask::checkFailed, this,
             [&failure](Resource* mod, const QString& reason, const QUrl&) { failure += tr("%1: %2").arg(mod->name(), reason) + "\n"; });
