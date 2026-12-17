@@ -100,7 +100,8 @@ void HorizonCheckUpdate::executeTask()
                 auto repositoryParts = QUrl(item.source).path().split('/', Qt::SkipEmptyParts).mid(0, 2);
                 if (repositoryParts.size() == 2 && repositoryParts.last().endsWith(QLatin1String(".git")))
                     repositoryParts.last().chop(4);
-                const auto assets = HorizonGitHubRelease::parseReleaseAssets(*item.response, repositoryParts.join('/'), &error);
+                const auto assets = HorizonGitHubRelease::parseReleaseAssets(*item.response, repositoryParts.join('/'), &error,
+                                                                            HorizonGitHubRelease::isPinnedReleaseUrl(item.source));
                 if (assets.isEmpty()) {
                     ++failures;
                     logWarning(tr("Could not load GitHub release from %1: %2").arg(item.source, error));

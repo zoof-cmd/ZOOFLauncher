@@ -207,7 +207,8 @@ class CustomModSourceSearchTask : public Task {
                     if (repositoryParts.size() == 2 && repositoryParts.last().endsWith(QLatin1String(".git")))
                         repositoryParts.last().chop(4);
                     const QString repository = repositoryParts.join('/');
-                    auto assets = HorizonGitHubRelease::parseReleaseAssets(*item.body, repository, &error);
+                    auto assets = HorizonGitHubRelease::parseReleaseAssets(*item.body, repository, &error,
+                                                                          HorizonGitHubRelease::isPinnedReleaseUrl(item.source));
                     if (assets.isEmpty()) {
                         ++failures;
                         logWarning(tr("Could not load GitHub release from %1: %2").arg(item.source, error));

@@ -25,9 +25,23 @@ void setError(QString* error, const QString& message)
         *error = message;
 }
 
-}  // namespace
+// Same shape a parsed release tag must have; also keeps the tag URL-safe in a path segment.
+const QRegularExpression& tagNamePattern()
+{
+    static const QRegularExpression pattern(QStringLiteral("^v?[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$"));
+    return pattern;
+}
 
-QString releaseApiUrl(const QString& sourceUrl)
+struct Source {
+    QString owner;
+    QString repo;
+    QString tag;  //!< empty for "latest stable release"
+
+    bool isValid() const { return !owner.isEmpty(); }
+};
+
+/// Accepts https://github.com/owner/repo, .../releases, .../releases/latest and .../releases/tag/<tag>.
+Source parseSource(const QString& sourceUrl)
 {
     const QUrl url(sourceUrl.trimmed());
     if (url.scheme() != QLatin1String("https") || url.host().compare(QLatin1String("github.com"), Qt::CaseInsensitive) != 0 ||
@@ -42,14 +56,39 @@ QString releaseApiUrl(const QString& sourceUrl)
     static const QRegularExpression validName(QStringLiteral("^[A-Za-z0-9_.-]+$"));
     if (!validName.match(owner).hasMatch() || !validName.match(repo).hasMatch())
         return {};
-    if (parts.size() > 4 || (parts.size() >= 3 && parts.at(2) != QLatin1String("releases")) ||
-        (parts.size() == 4 && parts.at(3) != QLatin1String("latest")))
+    if (parts.size() > 5 || (parts.size() >= 3 && parts.at(2) != QLatin1String("releases")))
         return {};
 
-    return QStringLiteral("https://api.github.com/repos/%1/%2/releases/latest").arg(owner, repo);
+    Source source{ owner, repo, {} };
+    if (parts.size() == 4) {
+        if (parts.at(3) != QLatin1String("latest"))
+            return {};
+    } else if (parts.size() == 5) {
+        if (parts.at(3) != QLatin1String("tag") || !tagNamePattern().match(parts.at(4)).hasMatch())
+            return {};
+        source.tag = parts.at(4);
+    }
+    return source;
 }
 
-QList<ReleaseAsset> parseReleaseAssets(const QByteArray& data, const QString& repository, QString* error)
+}  // namespace
+
+QString releaseApiUrl(const QString& sourceUrl)
+{
+    const auto source = parseSource(sourceUrl);
+    if (!source.isValid())
+        return {};
+    if (source.tag.isEmpty())
+        return QStringLiteral("https://api.github.com/repos/%1/%2/releases/latest").arg(source.owner, source.repo);
+    return QStringLiteral("https://api.github.com/repos/%1/%2/releases/tags/%3").arg(source.owner, source.repo, source.tag);
+}
+
+bool isPinnedReleaseUrl(const QString& sourceUrl)
+{
+    return !parseSource(sourceUrl).tag.isEmpty();
+}
+
+QList<ReleaseAsset> parseReleaseAssets(const QByteArray& data, const QString& repository, QString* error, bool allowPrerelease)
 {
     if (error)
         error->clear();
@@ -62,10 +101,11 @@ QList<ReleaseAsset> parseReleaseAssets(const QByteArray& data, const QString& re
     const auto release = document.object();
     const auto draft = release.value(QStringLiteral("draft"));
     const auto prerelease = release.value(QStringLiteral("prerelease"));
-    static const QRegularExpression tagPattern(QStringLiteral("^v?[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$"));
     const QString tag = release.value(QStringLiteral("tag_name")).toString();
-    if (!draft.isBool() || draft.toBool() || !prerelease.isBool() || prerelease.toBool() || !tagPattern.match(tag).hasMatch()) {
-        setError(error, QStringLiteral("The latest GitHub release is not a supported stable release."));
+    if (!draft.isBool() || draft.toBool() || !prerelease.isBool() || (prerelease.toBool() && !allowPrerelease) ||
+        !tagNamePattern().match(tag).hasMatch()) {
+        setError(error, allowPrerelease ? QStringLiteral("The pinned GitHub release is a draft or has an unsupported tag.")
+                                        : QStringLiteral("The latest GitHub release is not a supported stable release."));
         return {};
     }
 

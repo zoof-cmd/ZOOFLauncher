@@ -17,6 +17,7 @@ class HorizonGitHubReleaseTest : public QObject {
     void rejectsUntrustedOrIncompatibleRelease();
     void includesReleaseInInstallableHorizonSearch();
     void resolvesGitHubRepositoryAndParsesAnyHmodReleaseAsset();
+    void acceptsPinnedTagRelease();
 };
 
 void HorizonGitHubReleaseTest::parsesLatestWorldAtlasRelease()
@@ -112,7 +113,8 @@ void HorizonGitHubReleaseTest::resolvesGitHubRepositoryAndParsesAnyHmodReleaseAs
              QStringLiteral("https://api.github.com/repos/zoof-cmd/jei-horizon/releases/latest"));
     QCOMPARE(HorizonGitHubRelease::releaseApiUrl(QStringLiteral("https://github.com/zoof-cmd/world-atlas-horizon/releases")),
              QStringLiteral("https://api.github.com/repos/zoof-cmd/world-atlas-horizon/releases/latest"));
-    QVERIFY(HorizonGitHubRelease::releaseApiUrl(QStringLiteral("https://github.com/example/mod/releases/tag/v1")).isEmpty());
+    QCOMPARE(HorizonGitHubRelease::releaseApiUrl(QStringLiteral("https://github.com/example/mod/releases/tag/v1")),
+             QStringLiteral("https://api.github.com/repos/example/mod/releases/tags/v1"));
     QVERIFY(HorizonGitHubRelease::releaseApiUrl(QStringLiteral("https://github.com/example")).isEmpty());
 
     const QJsonObject release{
@@ -135,6 +137,49 @@ void HorizonGitHubReleaseTest::resolvesGitHubRepositoryAndParsesAnyHmodReleaseAs
     QCOMPARE(assets.size(), 1);
     QCOMPARE(assets.first().name, QStringLiteral("awesome_mod-2.4.0.hmod"));
     QCOMPARE(assets.first().sha256, QStringLiteral("0429bf5ebad44b0b28670ea2c117b3b1b158a7e8598a16ab9720ea0f0b3d7f8f"));
+}
+
+void HorizonGitHubReleaseTest::acceptsPinnedTagRelease()
+{
+    const QString tagUrl = QStringLiteral("https://github.com/zoof-cmd/jei-horizon/releases/tag/v0.1.0");
+    QCOMPARE(HorizonGitHubRelease::releaseApiUrl(tagUrl),
+             QStringLiteral("https://api.github.com/repos/zoof-cmd/jei-horizon/releases/tags/v0.1.0"));
+    QVERIFY(HorizonGitHubRelease::isPinnedReleaseUrl(tagUrl));
+    QVERIFY(!HorizonGitHubRelease::isPinnedReleaseUrl(QStringLiteral("https://github.com/zoof-cmd/jei-horizon")));
+    QVERIFY(HorizonGitHubRelease::releaseApiUrl(QStringLiteral("https://github.com/example/mod/releases/tags/v1")).isEmpty());
+    QVERIFY(HorizonGitHubRelease::releaseApiUrl(QStringLiteral("https://github.com/example/mod/releases/tag/")).isEmpty());
+    QVERIFY(HorizonGitHubRelease::releaseApiUrl(QStringLiteral("https://github.com/example/mod/releases/tag/v1/extra")).isEmpty());
+    QVERIFY(HorizonGitHubRelease::releaseApiUrl(QStringLiteral("https://github.com/example/mod/releases/tag/<v1>")).isEmpty());
+
+    const QJsonObject release{
+        { "tag_name", "v0.1.0" },
+        { "published_at", "2026-12-15T09:30:00Z" },
+        { "draft", false },
+        { "prerelease", true },
+        { "assets", QJsonArray{ QJsonObject{ { "name", "jei-0.1.0.hmod" },
+                                             { "browser_download_url",
+                                               "https://github.com/zoof-cmd/jei-horizon/releases/download/v0.1.0/jei-0.1.0.hmod" },
+                                             { "size", 4096 } } } }
+    };
+    const auto json = QJsonDocument(release).toJson();
+    QString error;
+
+    // A pinned tag is an explicit choice, so its prerelease flag does not disqualify it.
+    const auto pinned = HorizonGitHubRelease::parseReleaseAssets(json, QStringLiteral("zoof-cmd/jei-horizon"), &error, true);
+    QCOMPARE(pinned.size(), 1);
+    QCOMPARE(pinned.first().tag, QStringLiteral("v0.1.0"));
+    QCOMPARE(pinned.first().name, QStringLiteral("jei-0.1.0.hmod"));
+
+    // The default "latest stable release" mode still rejects prereleases.
+    QVERIFY(HorizonGitHubRelease::parseReleaseAssets(json, QStringLiteral("zoof-cmd/jei-horizon"), &error).isEmpty());
+    QVERIFY(!error.isEmpty());
+
+    // Drafts are never installable, even when pinned.
+    auto draft = release;
+    draft["draft"] = true;
+    QVERIFY(HorizonGitHubRelease::parseReleaseAssets(QJsonDocument(draft).toJson(), QStringLiteral("zoof-cmd/jei-horizon"),
+                                                     &error, true)
+                  .isEmpty());
 }
 
 QTEST_GUILESS_MAIN(HorizonGitHubReleaseTest)
