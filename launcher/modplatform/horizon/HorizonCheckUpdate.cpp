@@ -7,12 +7,38 @@
 #include "horizon/HorizonModIndex.h"
 #include "modplatform/ModIndex.h"
 #include "modplatform/horizon/HorizonMirrorAPI.h"
+#include "minecraft/mod/Mod.h"
 #include "net/Download.h"
 #include "net/NetJob.h"
 #include "settings/SettingsObject.h"
 #include "tasks/ConcurrentTask.h"
 
+#include <QCryptographicHash>
+#include <QFile>
+
 #include <utility>
+
+namespace {
+//! A Horizon mod is known by its provider metadata or, without it, by the id in its horizon-mod.toml.
+QString modIdOf(Resource* resource)
+{
+    if (resource->metadata() && resource->metadata()->provider == ModPlatform::ResourceProvider::HORIZON)
+        return resource->metadata()->project_id.toString();
+    if (auto* mod = dynamic_cast<Mod*>(resource); mod && resource->fileinfo().suffix() == QLatin1String("hmod"))
+        return mod->mod_id();
+    return {};
+}
+
+QString fileSha256(const QString& path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    hash.addData(&file);
+    return QString::fromLatin1(hash.result().toHex());
+}
+}  // namespace
 
 HorizonCheckUpdate::HorizonCheckUpdate(QList<Resource*>& resources,
                                        std::vector<Version>& mcVersions,
@@ -36,9 +62,9 @@ void HorizonCheckUpdate::executeTask()
 
     // Build a map of mod id -> resource for quick lookup
     for (auto* resource : m_resources) {
-        if (resource->metadata() && resource->metadata()->provider == ModPlatform::ResourceProvider::HORIZON) {
-            m_mappings.insert(resource->metadata()->project_id.toString(), resource);
-        }
+        const QString id = modIdOf(resource);
+        if (!id.isEmpty())
+            m_mappings.insert(id, resource);
     }
 
     if (m_mappings.isEmpty()) {
@@ -227,8 +253,12 @@ void HorizonCheckUpdate::checkVersionsResponse()
         }
 
         // Check if there's a newer version
-        const QString currentHash = resource->metadata()->hash;
-        const QString currentVersion = resource->metadata()->version_number;
+        const QString currentHash = resource->metadata() ? resource->metadata()->hash : fileSha256(resource->fileinfo().absoluteFilePath());
+        QString currentVersion = resource->metadata() ? resource->metadata()->version_number : QString();
+        if (currentVersion.isEmpty()) {
+            if (auto* mod = dynamic_cast<Mod*>(resource))
+                currentVersion = mod->version();
+        }
 
         // Compare by hash first, then by version
         bool hasUpdate = false;
@@ -242,8 +272,8 @@ void HorizonCheckUpdate::checkVersionsResponse()
             // Create a fake pack for the download task
             auto pack = std::make_shared<ModPlatform::IndexedPack>();
             pack->name = resource->name();
-            pack->slug = resource->metadata()->slug;
-            pack->addonId = resource->metadata()->project_id;
+            pack->slug = resource->metadata() ? resource->metadata()->slug : modId;
+            pack->addonId = modId;
             pack->provider = ModPlatform::ResourceProvider::HORIZON;
 
             // Create version info from the index
@@ -262,7 +292,7 @@ void HorizonCheckUpdate::checkVersionsResponse()
             version.hash_type = QStringLiteral("sha256");
             version.hash = found->sha256;
 
-            auto downloadTask = makeShared<ResourceDownloadTask>(pack, version, m_resourceModel, true, "update");
+            auto downloadTask = makeShared<ResourceDownloadTask>(pack, version, m_resourceModel, resource->metadata() != nullptr, "update");
 
             QString oldVersion = currentVersion;
             if (oldVersion.isEmpty()) {

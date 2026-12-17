@@ -198,7 +198,7 @@ class ResourceFolderModel : public QAbstractListModel {
      *  This Task is normally executed when opening a page, so it shouldn't contain much heavy work.
      *  If such work is needed, try using it in the Task create by createParseTask() instead!
      */
-    [[nodiscard]] Task* createUpdateTask();
+    [[nodiscard]] virtual Task* createUpdateTask();
 
     [[nodiscard]] virtual Resource* createResource(const QFileInfo& info) { return new Resource(info); }
 

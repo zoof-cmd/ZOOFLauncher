@@ -1316,8 +1316,11 @@ ModFolderModel* MinecraftInstance::loaderModList()
 
 HorizonModFolderModel* MinecraftInstance::horizonModList()
 {
-    if (!m_horizon_mod_list)
+    if (!m_horizon_mod_list) {
         m_horizon_mod_list.reset(new HorizonModFolderModel(FS::PathCombine(gameRoot(), HorizonModFolderModel::folderFor(false)), this));
+        // One list for content and native mods.
+        m_horizon_mod_list->setCombinedFolder(QDir(FS::PathCombine(gameRoot(), HorizonModFolderModel::folderFor(true))));
+    }
     return m_horizon_mod_list.get();
 }
 

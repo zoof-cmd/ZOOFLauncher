@@ -28,6 +28,10 @@ class HorizonModFolderPage : public ModFolderPage {
     bool shouldDisplay() const override { return true; }
 
 
+   private slots:
+    //! Checks the custom sources (GitHub releases included) and updates the mods that have a newer version.
+    void checkForUpdates();
+
    private:
     bool m_native;
 };

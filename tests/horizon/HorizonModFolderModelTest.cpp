@@ -93,6 +93,29 @@ class HorizonModFolderModelTest : public QObject {
         QVERIFY(!QFile::exists(mods + "/a.hmod.disabled"));
     }
 
+    void combinedListShowsContentAndNativeModsTogether()
+    {
+        QTemporaryDir game;
+        QVERIFY(QDir(game.path()).mkpath("horizon-mods"));
+        QVERIFY(QDir(game.path()).mkpath("horizon-native-mods"));
+        QVERIFY(writeMod(game.filePath("horizon-mods/c.hmod"), "id = \"content_one\"\n"));
+        QVERIFY(writeMod(game.filePath("horizon-native-mods/n.hmod"), "id = \"native_one\"\n[native]\ngame = \"26.3\"\n"));
+        QFile stray(game.filePath("horizon-mods/readme.txt"));
+        QVERIFY(stray.open(QIODevice::WriteOnly));
+        stray.close();
+
+        HorizonModFolderModel model(game.filePath("horizon-mods"), nullptr);
+        model.setCombinedFolder(QDir(game.filePath("horizon-native-mods")));
+        QVERIFY(refresh(model));
+        QCOMPARE(model.size(), 2);
+
+        QStringList ids;
+        for (int i = 0; i < model.size(); i++)
+            ids << model.at(i).mod_id();
+        ids.sort();
+        QCOMPARE(ids, (QStringList{ "content_one", "native_one" }));
+    }
+
     void installingTurnsTheModOnAndSortsNativeMods()
     {
         QTemporaryDir source;

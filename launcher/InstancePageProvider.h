@@ -38,7 +38,6 @@ class InstancePageProvider : protected QObject, public BasePageProvider {
             values.append(new VersionPage(onesix));
             values.append(ManagedPackPage::createPage(onesix));
             values.append(new HorizonModFolderPage(onesix, onesix->horizonModList(), false));
-            values.append(new HorizonModFolderPage(onesix, onesix->horizonNativeModList(), true));
             values.append(new ResourcePackPage(onesix, onesix->resourcePackList()));
             values.append(new ShaderPackPage(onesix, onesix->shaderPackList()));
             values.append(new NotesPage(onesix));

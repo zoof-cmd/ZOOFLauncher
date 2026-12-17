@@ -87,7 +87,7 @@ void ModModel::searchWithTerm(const QString& term, unsigned int sort, bool filte
 //! Horizon's mods carry no platform metadata: they are known by the id in their horizon-mod.toml.
 static Mod* installedHorizonMod(MinecraftInstance& instance, const ModPlatform::IndexedPack::Ptr& pack)
 {
-    for (auto* list : { instance.horizonModList(), instance.horizonNativeModList() }) {
+    for (auto* list : { instance.horizonModList() }) {
         for (auto* mod : list->allMods()) {
             if (mod->mod_id() == pack->addonId.toString())
                 return mod;

@@ -4,6 +4,7 @@
 
 #include <QDebug>
 #include <QDir>
+#include <QThread>
 
 #include "Application.h"
 #include "FileSystem.h"
@@ -69,9 +70,82 @@ bool HorizonMod::enable(EnableAction action)
     return true;
 }
 
+HorizonModsLoadTask::HorizonModsLoadTask(const QList<QDir>& dirs, std::function<Resource*(const QFileInfo&)> create_function)
+    : Task(false), m_dirs(dirs), m_create(std::move(create_function)), m_thread(thread()), m_result(new ResourceFolderLoadTask::Result())
+{}
+
+void HorizonModsLoadTask::executeTask()
+{
+    if (thread() != m_thread)
+        connect(this, &Task::finished, this->thread(), &QThread::quit);
+
+    for (QDir dir : m_dirs) {
+        dir.setFilter(QDir::Files | QDir::Readable | QDir::NoDotAndDotDot);
+        dir.setNameFilters({ QStringLiteral("*.hmod") });
+        dir.setSorting(QDir::Name | QDir::IgnoreCase);
+        dir.refresh();
+        for (const auto& entry : dir.entryInfoList()) {
+            Resource* resource = m_create(entry);
+            resource->setStatus(ResourceStatus::NO_METADATA);
+            m_result->resources[resource->internal_id()].reset(resource);
+        }
+    }
+    for (auto& resource : m_result->resources)
+        resource->moveToThread(m_thread);
+
+    if (m_aborted)
+        emit finished();
+    else
+        emitSucceeded();
+}
+
 HorizonModFolderModel::HorizonModFolderModel(const QDir& dir, BaseInstance* instance, QObject* parent)
     : ModFolderModel(dir, instance, false, true, parent)
 {}
+
+void HorizonModFolderModel::setCombinedFolder(const QDir& other)
+{
+    m_other_dir = other;
+    m_combined = true;
+    FS::ensureFolderPathExists(other.absolutePath());
+}
+
+Task* HorizonModFolderModel::createUpdateTask()
+{
+    if (!m_combined)
+        return ModFolderModel::createUpdateTask();
+    return new HorizonModsLoadTask({ dir(), m_other_dir }, [this](const QFileInfo& file) { return createResource(file); });
+}
+
+void HorizonModFolderModel::onUpdateSucceeded()
+{
+    if (!m_combined) {
+        ModFolderModel::onUpdateSucceeded();
+        return;
+    }
+    auto results = static_cast<HorizonModsLoadTask*>(m_current_update_task.get())->result();
+    auto& newResources = results->resources;
+
+    const auto currentList = m_resources_index.keys();
+    QSet<QString> currentSet(currentList.begin(), currentList.end());
+    const auto newList = newResources.keys();
+    QSet<QString> newSet(newList.begin(), newList.end());
+    applyUpdates(currentSet, newSet, newResources);
+}
+
+bool HorizonModFolderModel::startWatching()
+{
+    if (!m_combined)
+        return ModFolderModel::startWatching();
+    return ResourceFolderModel::startWatching({ dir().absolutePath(), m_other_dir.absolutePath() });
+}
+
+bool HorizonModFolderModel::stopWatching()
+{
+    if (!m_combined)
+        return ModFolderModel::stopWatching();
+    return ResourceFolderModel::stopWatching({ dir().absolutePath(), m_other_dir.absolutePath() });
+}
 
 bool HorizonModFolderModel::installResource(QString path)
 {
