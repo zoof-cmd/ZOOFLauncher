@@ -135,7 +135,6 @@ void LauncherPage::cleanUpHorizonData()
     native.title = tr("Native mod build cache (the Rust toolchain and downloads; fetched again when a native mod is next built)");
     native.paths = { Horizon::nativeWorkDir() };
     native.bytes = Horizon::pathSize(Horizon::nativeWorkDir());
-    native.checked = false;
     items << native;
 
     QDialog dialog(this);
