@@ -70,7 +70,7 @@ QString pinnedBuild(const MinecraftInstance* instance)
     return version == autoBuild() || !isSafeTag(version) ? QString() : version;
 }
 
-QStringList pruneUnusedBuilds(const QString& launching, const QString& launchingBuild)
+bool buildsInUse(const QString& launching, const QString& launchingBuild, QSet<QString>* builds)
 {
     // Builds kept besides the newest ones: the one about to start, and those instances are set to. Read from each
     // instance's patch file, as its profile may not be loaded yet.
@@ -81,7 +81,7 @@ QStringList pruneUnusedBuilds(const QString& launching, const QString& launching
     for (int i = 0; i < instances->count(); i++) {
         const auto* instance = instances->at(i);
         if (instance->isRunning() && instance->id() != launching)
-            return {};
+            return false;
         QFile patch(FS::PathCombine(instance->instanceRoot(), "patches", componentUid() + ".json"));
         if (!patch.open(QIODevice::ReadOnly))
             continue;
@@ -89,6 +89,15 @@ QStringList pruneUnusedBuilds(const QString& launching, const QString& launching
         if (!version.isEmpty() && version != autoBuild())
             keep.insert(version);
     }
+    *builds = keep;
+    return true;
+}
+
+QStringList pruneUnusedBuilds(const QString& launching, const QString& launchingBuild)
+{
+    QSet<QString> keep;
+    if (!buildsInUse(launching, launchingBuild, &keep))
+        return {};
     const auto pruned = pruneBuilds(keep, 3);
     if (!pruned.isEmpty())
         qInfo() << "Deleted old Horizon builds:" << pruned;

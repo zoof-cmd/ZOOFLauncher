@@ -64,6 +64,8 @@ class LauncherPage : public QWidget, public BasePage {
     void retranslate() override;
 
    private:
+    //! Lets the player pick which of Horizon's data on disk to delete, with how much space each frees.
+    void cleanUpHorizonData();
     void applySettings();
     void loadSettings();
 

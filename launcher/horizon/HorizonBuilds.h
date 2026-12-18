@@ -76,6 +76,15 @@ QStringList staleBuilds(const QStringList& newestFirst, const QSet<QString>& kee
 //! Returns their tags.
 QStringList pruneBuilds(const QSet<QString>& keep, int keepNewest);
 
+//! Everything a build keeps on disk: the build, its prepared resources, mod SDK and source archive.
+QStringList buildPaths(const QString& tag);
+//! Deletes everything of build `tag` (the build first, so it stops counting even if the rest can't be removed).
+void removeBuild(const QString& tag);
+//! The bytes of the files in `path` (a file or a folder); symbolic links aren't followed.
+qint64 pathSize(const QString& path);
+//! The prepared resources, mod SDKs and source archives whose build is gone, and the builds that never finished installing.
+QStringList orphanedPaths();
+
 //! True when `tag` is safe as one folder name: a letter or digit, then up to 127 letters, digits, dots, underscores or hyphens.
 bool isSafeTag(const QString& tag);
 

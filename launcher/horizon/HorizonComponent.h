@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <QSet>
 #include <QString>
 #include <QStringList>
 
@@ -45,6 +46,10 @@ QString pinnedBuild(const MinecraftInstance* instance);
 //! whose launch installed the newest build, and `launchingBuild` the build it starts, never deleted. Returns the
 //! deleted tags.
 QStringList pruneUnusedBuilds(const QString& launching = {}, const QString& launchingBuild = {});
+
+//! The builds that must stay: `launchingBuild` and those instances are set to, read from their patch files. Returns
+//! false, with nothing in `builds`, while an instance other than `launching` runs.
+bool buildsInUse(const QString& launching, const QString& launchingBuild, QSet<QString>* builds);
 
 //! True when the instance plays Horizon.
 bool isHorizon(const MinecraftInstance* instance);

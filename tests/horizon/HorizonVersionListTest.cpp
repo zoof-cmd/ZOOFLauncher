@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QTest>
@@ -50,6 +53,7 @@ private slots:
     void test_versionList_without_releases_has_automatic();
     void test_versionList_lists_releases_after_automatic();
     void test_staleBuilds_keeps_newest_and_pinned();
+    void test_pathSize_counts_files_in_folders();
 };
 
 void HorizonVersionListTest::test_playableReleases_sorts_newest_first() {
@@ -184,6 +188,20 @@ void HorizonVersionListTest::test_staleBuilds_keeps_newest_and_pinned() {
     QCOMPARE(Horizon::staleBuilds(newestFirst, {}, 3), (QStringList{ QStringLiteral("nightly-2"), QStringLiteral("nightly-1") }));
     // Fewer builds than kept: nothing is stale.
     QCOMPARE(Horizon::staleBuilds(newestFirst.mid(0, 2), {}, 3), QStringList{});
+}
+
+void HorizonVersionListTest::test_pathSize_counts_files_in_folders() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("a/b")));
+    for (const auto& [name, size] : QList<std::pair<QString, int>>{ { QStringLiteral("one"), 10 }, { QStringLiteral("a/two"), 20 }, { QStringLiteral("a/b/three"), 30 } }) {
+        QFile file(dir.filePath(name));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray(size, 'x'));
+    }
+    QCOMPARE(Horizon::pathSize(dir.path()), qint64(60));
+    QCOMPARE(Horizon::pathSize(dir.filePath("a/two")), qint64(20));
+    QCOMPARE(Horizon::pathSize(dir.filePath("missing")), qint64(0));
 }
 
 QTEST_GUILESS_MAIN(HorizonVersionListTest)

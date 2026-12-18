@@ -39,8 +39,16 @@
 #include "LauncherPage.h"
 #include "ui_LauncherPage.h"
 
+#include <QCheckBox>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QFileDialog>
+#include <QGroupBox>
+#include <QLabel>
+#include <QLocale>
+#include <QPushButton>
+#include <QVBoxLayout>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QTextCharFormat>
@@ -49,6 +57,8 @@
 #include "Application.h"
 #include "BuildConfig.h"
 #include "DesktopServices.h"
+#include "horizon/HorizonBuilds.h"
+#include "horizon/HorizonComponent.h"
 #include "settings/SettingsObject.h"
 #include "ui/themes/ITheme.h"
 #include "ui/themes/ThemeManager.h"
@@ -75,6 +85,93 @@ LauncherPage::LauncherPage(QWidget* parent) : QWidget(parent), ui(new Ui::Launch
     loadSettings();
 
     ui->updateSettingsBox->setHidden(!APPLICATION->updater());
+
+    // "Free up disk space": added here rather than in the .ui, next to the other settings groups.
+    auto* diskBox = new QGroupBox(tr("Disk space"), this);
+    auto* diskLayout = new QVBoxLayout(diskBox);
+    auto* diskHint = new QLabel(tr("Old Horizon game builds and the leftovers of unfinished installs take up disk space."), diskBox);
+    diskHint->setWordWrap(true);
+    auto* cleanBtn = new QPushButton(tr("Free up disk space..."), diskBox);
+    diskLayout->addWidget(diskHint);
+    diskLayout->addWidget(cleanBtn, 0, Qt::AlignLeft);
+    connect(cleanBtn, &QPushButton::clicked, this, &LauncherPage::cleanUpHorizonData);
+    if (auto* column = qobject_cast<QBoxLayout*>(ui->tasksBox->parentWidget()->layout()))
+        column->insertWidget(column->indexOf(ui->tasksBox) + 1, diskBox);
+}
+
+void LauncherPage::cleanUpHorizonData()
+{
+    QSet<QString> keep;
+    if (!Horizon::buildsInUse({}, {}, &keep)) {
+        QMessageBox::information(this, tr("Free up disk space"), tr("Close the running instances first: they may be using the data."));
+        return;
+    }
+
+    struct Item {
+        QString title;
+        QStringList paths;
+        QStringList buildTags;  // builds to remove whole; paths covers the rest
+        qint64 bytes = 0;
+        bool checked = true;
+    };
+    QList<Item> items;
+
+    Item old;
+    old.title = tr("Old Horizon game builds (the newest one and those instances use stay)");
+    old.buildTags = Horizon::staleBuilds(Horizon::installedBuilds(), keep, 1);
+    for (const auto& tag : old.buildTags)
+        for (const auto& path : Horizon::buildPaths(tag))
+            old.bytes += Horizon::pathSize(path);
+    items << old;
+
+    Item leftovers;
+    leftovers.title = tr("Leftovers of removed or unfinished builds");
+    leftovers.paths = Horizon::orphanedPaths();
+    for (const auto& path : leftovers.paths)
+        leftovers.bytes += Horizon::pathSize(path);
+    items << leftovers;
+
+    Item native;
+    native.title = tr("Native mod build cache (the Rust toolchain and downloads; fetched again when a native mod is next built)");
+    native.paths = { Horizon::nativeWorkDir() };
+    native.bytes = Horizon::pathSize(Horizon::nativeWorkDir());
+    native.checked = false;
+    items << native;
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Free up disk space"));
+    auto* layout = new QVBoxLayout(&dialog);
+    layout->addWidget(new QLabel(tr("Choose what to delete. The sizes are what each choice frees."), &dialog));
+    QList<QCheckBox*> boxes;
+    for (const auto& item : items) {
+        auto* box = new QCheckBox(QStringLiteral("%1: %2").arg(item.title, QLocale().formattedDataSize(item.bytes)), &dialog);
+        box->setChecked(item.checked && item.bytes > 0);
+        box->setEnabled(item.bytes > 0);
+        layout->addWidget(box);
+        boxes << box;
+    }
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, &dialog);
+    auto* run = buttons->addButton(tr("Delete"), QDialogButtonBox::AcceptRole);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+    run->setDefault(false);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+
+    qint64 freed = 0;
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    for (int i = 0; i < items.size(); i++) {
+        if (!boxes.at(i)->isChecked())
+            continue;
+        for (const auto& tag : items.at(i).buildTags)
+            Horizon::removeBuild(tag);
+        for (const auto& path : items.at(i).paths)
+            FS::deletePath(path);
+        freed += items.at(i).bytes;
+    }
+    QApplication::restoreOverrideCursor();
+    QMessageBox::information(this, tr("Free up disk space"), tr("Freed up to %1.").arg(QLocale().formattedDataSize(freed)));
 }
 
 LauncherPage::~LauncherPage()

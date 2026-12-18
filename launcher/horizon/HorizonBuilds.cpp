@@ -5,6 +5,7 @@
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -179,13 +180,75 @@ QStringList pruneBuilds(const QSet<QString>& keep, int keepNewest)
     for (const auto& tag : stale) {
         if (!isSafeTag(tag))
             continue;
-        // The build first: without its .installed it no longer counts, even if the rest can't be removed.
-        FS::deletePath(buildDir(tag));
-        FS::deletePath(resourcesDir(tag));
-        FS::deletePath(sdkDir(tag));
-        QFile::remove(sourceArchive(tag));
+        removeBuild(tag);
     }
     return stale;
+}
+
+QStringList buildPaths(const QString& tag)
+{
+    return { buildDir(tag), resourcesDir(tag), sdkDir(tag), sourceArchive(tag) };
+}
+
+void removeBuild(const QString& tag)
+{
+    if (!isSafeTag(tag))
+        return;
+    // The build first: without its .installed it no longer counts, even if the rest can't be removed.
+    FS::deletePath(buildDir(tag));
+    FS::deletePath(resourcesDir(tag));
+    FS::deletePath(sdkDir(tag));
+    QFile::remove(sourceArchive(tag));
+}
+
+qint64 pathSize(const QString& path)
+{
+    const QFileInfo info(path);
+    if (info.isSymLink() || !info.exists())
+        return 0;
+    if (!info.isDir())
+        return info.size();
+    qint64 total = 0;
+    QDirIterator it(path, QDir::Files | QDir::Hidden | QDir::NoSymLinks, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        it.next();
+        total += it.fileInfo().size();
+    }
+    return total;
+}
+
+QStringList orphanedPaths()
+{
+    QStringList orphans;
+    // A build folder that never got its .installed: an interrupted download or unpacking.
+    const QDir builds(buildsRoot());
+    QSet<QString> present;
+    for (const auto& tag : builds.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        if (!isSafeTag(tag))
+            continue;
+        if (isInstalledBuild(builds.filePath(tag)))
+            present.insert(tag);
+        else
+            orphans << builds.filePath(tag);
+    }
+    // Resources, SDKs and source archives are named after their build's tag.
+    const QList<std::pair<QString, QString>> kinds = { { FS::PathCombine(dataRoot(), "resources"), QString() },
+                                                       { FS::PathCombine(dataRoot(), "sdk"), QString() },
+                                                       { FS::PathCombine(dataRoot(), "source"), QStringLiteral(".tar.gz") } };
+    for (const auto& [folder, suffix] : kinds) {
+        const QDir dir(folder);
+        for (const auto& entry : dir.entryList(QDir::AllEntries | QDir::NoDotAndDotDot)) {
+            QString tag = entry;
+            if (!suffix.isEmpty()) {
+                if (!tag.endsWith(suffix))
+                    continue;
+                tag.chop(suffix.size());
+            }
+            if (isSafeTag(tag) && !present.contains(tag))
+                orphans << dir.filePath(entry);
+        }
+    }
+    return orphans;
 }
 
 bool isSafeTag(const QString& tag)
