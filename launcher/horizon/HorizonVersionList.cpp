@@ -22,7 +22,7 @@ Task::Ptr HorizonVersionList::getLoadTask(bool forceReload)
     if (m_loadTask && m_loadTask->isRunning() && !forceReload)
         return m_loadTask;
 
-    const QString repo = APPLICATION->settings()->get("HorizonBuildsRepo").toString().trimmed();
+    const QString repo = Horizon::repoSlug(APPLICATION->settings()->get("HorizonBuildsRepo").toString());
     auto job = makeShared<NetJob>(tr("Horizon builds"), APPLICATION->network());
     m_loadTask = job;
     if (repo.isEmpty() || repo.count('/') != 1) {

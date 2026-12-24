@@ -34,6 +34,10 @@ QString resourcesDir(const QString& tag);
 //! <data>/horizon/server/<minecraft version>/server.jar: Mojang's server jar, which preparing needs once.
 QString serverJarPath(const QString& minecraftVersion);
 
+//! A GitHub repository shown as `owner/repo`: accepts that form and a github.com link to it
+//! (`https://github.com/owner/repo/releases`), or returns empty for anything else.
+QString repoSlug(const QString& value);
+
 //! The release asset with this computer's game, or empty when Horizon has no build for it.
 QString platformAsset();
 

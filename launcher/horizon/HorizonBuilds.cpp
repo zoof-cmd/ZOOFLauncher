@@ -14,6 +14,7 @@
 #include <QRegularExpression>
 #include <QSysInfo>
 #include <QTimeZone>
+#include <QUrl>
 
 #include <algorithm>
 
@@ -45,6 +46,26 @@ QString resourcesDir(const QString& tag)
 QString serverJarPath(const QString& minecraftVersion)
 {
     return FS::PathCombine(dataRoot(), "server", minecraftVersion, "server.jar");
+}
+
+QString repoSlug(const QString& value)
+{
+    QString repo = value.trimmed();
+    if (repo.contains(QLatin1String("://"))) {
+        const QUrl url(repo);
+        if (url.host() != QLatin1String("github.com") && url.host() != QLatin1String("www.github.com"))
+            return {};
+        const auto parts = url.path().split('/', Qt::SkipEmptyParts);
+        repo = parts.size() >= 2 ? parts.at(0) + QLatin1Char('/') + parts.at(1) : QString();
+    }
+    while (repo.endsWith('/'))
+        repo.chop(1);
+    if (repo.endsWith(QLatin1String(".git")))
+        repo.chop(4);
+    static const QRegularExpression pattern(QStringLiteral("\\A[A-Za-z0-9-]+/[A-Za-z0-9_.-]+\\z"));
+    if (!pattern.match(repo).hasMatch() || repo.endsWith(QLatin1String("/.")) || repo.endsWith(QLatin1String("/..")))
+        return {};
+    return repo;
 }
 
 QString platformAsset()

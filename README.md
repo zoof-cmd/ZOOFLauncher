@@ -15,7 +15,7 @@
   - запуск с аккаунтом, выбранным в лаунчере (Microsoft, Ely.by или офлайн);
   - моды, ресурспаки и шейдеры из каталога
     [`horizon-mirror`](https://horizon-mirror.nikitagrimm.de/mods/index.json) в стандартном окне загрузки;
-  - сборки Horizon публикуются в [zoof-cmd/horizon](https://github.com/zoof-cmd/horizon/releases).
+  - сборки Horizon публикуются в [horizon-rust/horizon](https://github.com/horizon-rust/horizon/releases).
 
 Подробности — в [docs/HORIZON.md](docs/HORIZON.md).
 

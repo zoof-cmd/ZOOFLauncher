@@ -54,6 +54,7 @@ private slots:
     void test_versionList_lists_releases_after_automatic();
     void test_staleBuilds_keeps_newest_and_pinned();
     void test_pathSize_counts_files_in_folders();
+    void test_repoSlug_accepts_owner_repo_and_links();
 };
 
 void HorizonVersionListTest::test_playableReleases_sorts_newest_first() {
@@ -202,6 +203,19 @@ void HorizonVersionListTest::test_pathSize_counts_files_in_folders() {
     QCOMPARE(Horizon::pathSize(dir.path()), qint64(60));
     QCOMPARE(Horizon::pathSize(dir.filePath("a/two")), qint64(20));
     QCOMPARE(Horizon::pathSize(dir.filePath("missing")), qint64(0));
+}
+
+void HorizonVersionListTest::test_repoSlug_accepts_owner_repo_and_links() {
+    QCOMPARE(Horizon::repoSlug("horizon-rust/horizon"), QStringLiteral("horizon-rust/horizon"));
+    QCOMPARE(Horizon::repoSlug("  zoof-cmd/horizon  "), QStringLiteral("zoof-cmd/horizon"));
+    QCOMPARE(Horizon::repoSlug("https://github.com/horizon-rust/horizon/releases"),
+             QStringLiteral("horizon-rust/horizon"));
+    QCOMPARE(Horizon::repoSlug("https://github.com/horizon-rust/horizon"), QStringLiteral("horizon-rust/horizon"));
+    QCOMPARE(Horizon::repoSlug("https://github.com/horizon-rust/horizon.git/"), QStringLiteral("horizon-rust/horizon"));
+    QVERIFY(Horizon::repoSlug("https://example.com/horizon-rust/horizon/releases").isEmpty());
+    QVERIFY(Horizon::repoSlug("https://github.com/horizon-rust").isEmpty());
+    QVERIFY(Horizon::repoSlug("").isEmpty());
+    QVERIFY(Horizon::repoSlug("a/b/c").isEmpty());
 }
 
 QTEST_GUILESS_MAIN(HorizonVersionListTest)

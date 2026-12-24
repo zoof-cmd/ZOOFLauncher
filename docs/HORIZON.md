@@ -1,6 +1,6 @@
 # Horizon в Zoof Launcher
 
-[Horizon](https://github.com/zoof-cmd/horizon) — Minecraft: Java Edition 26.3, переписанный на Rust. В Zoof Launcher
+[Horizon](https://github.com/horizon-rust/horizon) — Minecraft: Java Edition 26.3, переписанный на Rust. В Zoof Launcher
 он встроен напрямую, без `horizon-launcher`: лаунчер сам скачивает сборку игры, готовит её ресурсы из файлов
 Minecraft 26.3 и запускает `horizon-client` по контракту Horizon `docs/api/launch-guide.md`.
 
@@ -30,7 +30,7 @@ uid `rs.horizon`, требует `net.minecraft` = 26.3, трейт `horizon`). 
 Затем:
 
 1. **HorizonBuildTask** — выбирает релиз канала `HorizonChannel` (см. «Сборки Horizon») среди последних 50 релизов репозитория из настройки `HorizonBuildsRepo`
-   (по умолчанию `zoof-cmd/horizon`), скачивает архив своей платформы (`horizon-linux-x86_64.tar.gz` или
+   (по умолчанию `horizon-rust/horizon`; можно вписать и ссылку `https://github.com/owner/repo/releases`), скачивает архив своей платформы (`horizon-linux-x86_64.tar.gz` или
    `horizon-windows-x64.zip`), сверяет SHA-256 с `SHA256SUMS`, распаковывает в `<data>/horizon/builds/<tag>`
    (метка готовности — `.installed`). Без сети или при ошибке играет самая свежая уже установленная сборка.
    Закреплённая сборка берётся из `releases/tags/<tag>` (или сразу, если уже установлена); если её не получить,
@@ -215,8 +215,8 @@ Nightly), URL индекса модов (`HorizonModIndexUrl`), зеркало S
 
 ## Сборки Horizon
 
-Сборки публикует CI форка [zoof-cmd/horizon](https://github.com/zoof-cmd/horizon)
-(`.github/workflows/zoof-release.yml`, только GitHub-hosted раннеры): wasm-std, exporters (Minecraft 26.3 качается
+Сборки Horizon публикуются в официальном репозитории [horizon-rust/horizon](https://github.com/horizon-rust/horizon/releases)
+(официальный CI): wasm-std, exporters (Minecraft 26.3 качается
 с Mojang по пинам `research-lock.json` и в релиз не попадает), сборка Linux x86_64 и Windows x64 через
 `cargo xtask package`, архив исходников, SDK для нативных модов (`horizon-sdk-linux-x86_64.tar.gz` и
 `horizon-sdk-windows-x64.tar.gz`, отдельные задачи; без них релиз играет, но нативные моды не собрать). Релиз —

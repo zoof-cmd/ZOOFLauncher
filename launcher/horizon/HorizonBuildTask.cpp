@@ -56,8 +56,8 @@ void HorizonBuildTask::executeTask()
         return;
     }
 
-    const QString repo = APPLICATION->settings()->get("HorizonBuildsRepo").toString().trimmed();
-    if (repo.isEmpty() || repo.count('/') != 1) {
+    const QString repo = Horizon::repoSlug(APPLICATION->settings()->get("HorizonBuildsRepo").toString());
+    if (repo.isEmpty()) {
         useInstalled(tr("No Horizon builds repository is set (Settings > APIs)."));
         return;
     }

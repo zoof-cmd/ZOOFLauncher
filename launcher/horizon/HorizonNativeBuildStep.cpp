@@ -175,9 +175,8 @@ void HorizonNativeBuildStep::executeTask()
 
 void HorizonNativeBuildStep::fetchRelease()
 {
-    m_repo = APPLICATION->settings()->get("HorizonBuildsRepo").toString().trimmed();
-    static const QRegularExpression repoPattern(QStringLiteral("^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$"));
-    if (!repoPattern.match(m_repo).hasMatch() || m_repo.endsWith("/.") || m_repo.endsWith("/..")) {
+    m_repo = Horizon::repoSlug(APPLICATION->settings()->get("HorizonBuildsRepo").toString());
+    if (m_repo.isEmpty()) {
         fail(tr("No Horizon builds repository is set (Settings > APIs)."));
         return;
     }
@@ -306,7 +305,7 @@ void HorizonNativeBuildStep::offerSdkNightly(const QString& tag)
             fail(hint);
             return;
         }
-        if (m_repo != APPLICATION->settings()->get("HorizonBuildsRepo").toString().trimmed() ||
+        if (m_repo != Horizon::repoSlug(APPLICATION->settings()->get("HorizonBuildsRepo").toString()) ||
             !Horizon::isHorizon(m_instance) || !Horizon::setBuild(m_instance->getPackProfile(), tag)) {
             fail(tr("Не удалось закрепить Nightly. Проверьте настройки экземпляра и повторите запуск."));
             return;
