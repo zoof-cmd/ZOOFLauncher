@@ -2,7 +2,7 @@
 
 Лаунчер Minecraft на основе [Prism Launcher](https://prismlauncher.org) и форка
 [PineconeMC / ElyPrismLauncher](https://github.com/ElyPrismLauncher/Launcher). Он умеет всё то же, что и они,
-и дополнительно запускает Horizon — клиент Minecraft 26.3, написанный на Rust.
+и дополнительно запускает Horizon — клиент Minecraft 26.4.1 на Rust с поддержкой старых инстансов 26.3.
 
 Этот проект **не** связан с Prism Launcher, PineconeMC, Ely.by или Horizon и не одобрен ими.
 
@@ -10,12 +10,12 @@
 
 - Обычные инстансы Minecraft: Java Edition, Fabric, Forge, NeoForge, Quilt, моды с Modrinth и CurseForge.
 - Аккаунты Microsoft, Ely.by (вход через OAuth2 на сайте Ely.by, скины на любых серверах) и офлайн.
-- **Horizon** как загрузчик Minecraft 26.3 («Новый инстанс» → «Свой» → 26.3 → Horizon):
+- **Horizon** как загрузчик Minecraft («Новый инстанс» → «Свой» → 26.4.1 → Horizon):
   - обычный инстанс без отдельного лаунчера: сборка игры скачивается и готовится сама при запуске;
   - запуск с аккаунтом, выбранным в лаунчере (Microsoft, Ely.by или офлайн);
   - моды, ресурспаки и шейдеры из каталога
     [`horizon-mirror`](https://horizon-mirror.nikitagrimm.de/mods/index.json) в стандартном окне загрузки;
-  - сборки Horizon публикуются в [horizon-rust/horizon](https://github.com/horizon-rust/horizon/releases).
+  - сборки из [подписанного списка Horizon](https://dl.playhorizon.dev/dist/releases.json).
 
 Подробности — в [docs/HORIZON.md](docs/HORIZON.md).
 
