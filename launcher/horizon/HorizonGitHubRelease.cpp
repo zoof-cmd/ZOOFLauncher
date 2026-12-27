@@ -179,7 +179,6 @@ std::optional<Horizon::HorizonMod> modFromAsset(const ReleaseAsset& asset, const
     mod.authors = manifest->authors;
     mod.version = manifest->version.isEmpty() ? asset.tag : manifest->version;
     mod.published = asset.published;
-    mod.game = QStringLiteral("26.3");
     mod.file = asset.name;
     mod.fileUrl = asset.url;
     mod.sha256 = actualHash;
@@ -212,7 +211,6 @@ std::optional<Horizon::HorizonMod> parseWorldAtlas(const QByteArray& data, QStri
     mod.authors = { QStringLiteral("publicusr"), QStringLiteral("Horizon Core API contributors") };
     mod.version = assets.first().tag.startsWith(QLatin1Char('v')) ? assets.first().tag.mid(1) : assets.first().tag;
     mod.published = assets.first().published;
-    mod.game = QStringLiteral("26.3");
     mod.file = assets.first().name;
     mod.fileUrl = assets.first().url;
     mod.sha256 = assets.first().sha256;

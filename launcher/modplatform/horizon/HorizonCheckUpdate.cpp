@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "horizon/HorizonComponent.h"
 #include "HorizonCheckUpdate.h"
 #include "Application.h"
 #include "ResourceDownloadTask.h"
@@ -287,7 +288,7 @@ void HorizonCheckUpdate::checkVersionsResponse()
             version.version = found->version;
             version.version_number = found->version;
             version.version_type = ModPlatform::IndexedVersionType::Release;
-            version.mcVersion = { found->game.isEmpty() ? QStringLiteral("26.3") : found->game };
+            version.mcVersion = found->game.isEmpty() ? Horizon::supportedMinecraftVersions() : QStringList{ found->game };
             version.downloadUrl = foundIndex ? foundIndex->downloadUrl(*found) : found->fileUrl;
             version.date = found->published;
             version.fileName = found->file;

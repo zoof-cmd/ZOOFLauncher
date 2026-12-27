@@ -38,7 +38,6 @@ HorizonMod::HorizonMod(const QFileInfo& file) : Mod(file)
     details.authors = manifest->authors;
     details.icon_file = manifest->icon;
     details.homeurl = manifest->homepage;
-    details.mcversion = QStringLiteral("26.3");
     for (const auto& dependency : manifest->dependencies) {
         if (!dependency.optional)
             details.dependencies.append(dependency.id);

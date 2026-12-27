@@ -83,8 +83,10 @@ void HorizonPrepareStep::executeTask()
         m_manifestSha1 = minecraft.value("manifest_sha1").toString().toLower();
         m_serverSha1 = minecraft.value("server_sha1").toString().toLower();
     }
-    if (m_minecraftVersion.isEmpty())
-        m_minecraftVersion = QStringLiteral("26.3");
+    if (m_minecraftVersion.isEmpty() || m_minecraftVersion != m_context->minecraftVersion) {
+        fail(tr("The Horizon build does not match Minecraft %1.").arg(m_context->minecraftVersion));
+        return;
+    }
 
     FS::ensureFolderPathExists(m_context->resources);
     runCheck();

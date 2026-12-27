@@ -23,7 +23,22 @@ QString componentUid()
 
 QString minecraftVersion()
 {
+    return QStringLiteral("26.4.1");
+}
+
+QString legacyMinecraftVersion()
+{
     return QStringLiteral("26.3");
+}
+
+QStringList supportedMinecraftVersions()
+{
+    return { minecraftVersion(), legacyMinecraftVersion() };
+}
+
+bool isSupportedMinecraftVersion(const QString& version)
+{
+    return supportedMinecraftVersions().contains(version);
 }
 
 QString trait()
@@ -36,9 +51,12 @@ QString autoBuild()
     return QStringLiteral("latest");
 }
 
-bool installComponent(PackProfile* profile, const QString& build)
+bool installComponent(PackProfile* profile, const QString& build, const QString& version)
 {
     if (!profile)
+        return false;
+    const auto game = version.isEmpty() ? profile->getComponentVersion("net.minecraft") : version;
+    if (!isSupportedMinecraftVersion(game))
         return false;
     auto file = std::make_shared<VersionFile>();
     file->name = QStringLiteral("Horizon");
@@ -48,7 +66,7 @@ bool installComponent(PackProfile* profile, const QString& build)
     file->traits.insert(trait());
     Meta::Require minecraft;
     minecraft.uid = QStringLiteral("net.minecraft");
-    minecraft.equalsVersion = minecraftVersion();
+    minecraft.equalsVersion = game;
     file->m_requires.insert(minecraft);
     return profile->installLocalComponent(file);
 }

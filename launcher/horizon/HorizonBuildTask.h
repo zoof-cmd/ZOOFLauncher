@@ -16,10 +16,7 @@ class NetJob;
  * Makes sure the Horizon build this launch plays is installed: the build the instance is set to, or else its
  * channel's newest one.
  *
- * Online, it asks the builds repository (setting HorizonBuildsRepo, GitHub Releases) for its latest release and
- * installs it when it isn't yet: the platform's archive is checked against the release's SHA256SUMS, unpacked into a
- * staging folder and moved into place whole. Offline, or when the repository can't be reached, the newest build
- * already installed plays.
+ * Downloads require a signed release list and matching checksums. Offline builds must match the instance.
  */
 class HorizonBuildTask : public Task {
     Q_OBJECT
@@ -37,6 +34,7 @@ class HorizonBuildTask : public Task {
 
    private:
     void releaseFetched();
+    void sumsFetched();
     void downloadsFinished();
     void extractionFinished();
     //! Plays the newest installed build; `reason` explains why the latest release isn't used (empty when it is).
@@ -51,7 +49,9 @@ class HorizonBuildTask : public Task {
     QString m_instanceId;
     shared_qobject_ptr<NetJob> m_job;
     Task::Ptr m_extract;
-    QByteArray* m_releaseJson = nullptr;  // owned by the download in m_job
+    QByteArray* m_response = nullptr;  // owned by the download in m_job
+    Horizon::Release m_release;
+    QUrl m_archiveUrl;
     QString m_tag;
     QString m_downloadDir;
     QString m_stagingDir;

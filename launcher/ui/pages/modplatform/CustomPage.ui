@@ -242,7 +242,7 @@
            <item>
             <widget class="QRadioButton" name="horizonFilter">
              <property name="toolTip">
-              <string>Horizon: Minecraft 26.3 rewritten in Rust</string>
+              <string>Horizon: Minecraft 26.4.1 and 26.3 rewritten in Rust</string>
              </property>
              <property name="text">
               <string>Horizon</string>

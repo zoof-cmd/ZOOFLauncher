@@ -17,6 +17,7 @@
  */
 
 #include "HorizonModIndex.h"
+#include "HorizonComponent.h"
 
 #include <QDebug>
 #include <QJsonParseError>
@@ -177,7 +178,6 @@ HorizonModIndexData parseOfficialIndex(const QJsonObject& root)
             if (revokedProjects.contains(id))
                 continue;
             const auto kind = requireNonEmptyString(project, "kind");
-            // Only the currently supported, known 26.3 ABI is considered installable.
             // In particular, native-1 pins exact commits that this index cannot verify.
             if (kind != QLatin1String("mod") && kind != QLatin1String("shader"))
                 continue;
@@ -190,7 +190,7 @@ HorizonModIndexData parseOfficialIndex(const QJsonObject& root)
                     const auto hash = requireNonEmptyString(file, "sha256");
                     if (revokedVersions.contains(id + QLatin1Char('\n') + number) || revokedHashes.contains(hash))
                         continue;
-                    if (requireNonEmptyString(version, "game") != QLatin1String("26.3") ||
+                    if (!isSupportedMinecraftVersion(requireNonEmptyString(version, "game")) ||
                         requireNonEmptyString(version, "api") != QLatin1String("0.2"))
                         continue;
                     const auto fileName = requireNonEmptyString(file, "name");

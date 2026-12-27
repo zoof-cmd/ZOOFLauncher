@@ -25,13 +25,16 @@ set(CORE_SOURCES
     InstanceDirUpdate.cpp
     NullInstance.h
 
-    # Horizon (Minecraft 26.3 in Rust) support
+    # Horizon (Minecraft in Rust) support
     horizon/HorizonComponent.h
     horizon/HorizonComponent.cpp
     horizon/HorizonVersionList.h
     horizon/HorizonVersionList.cpp
     horizon/HorizonBuilds.h
     horizon/HorizonBuilds.cpp
+    horizon/HorizonEd25519.h
+    horizon/HorizonEd25519.cpp
+    horizon/HorizonReleases.cpp
     horizon/HorizonBuildTask.h
     horizon/HorizonBuildTask.cpp
     horizon/HorizonPrepareStep.h

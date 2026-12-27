@@ -88,10 +88,10 @@ void CustomPage::refresh()
 
 void CustomPage::loaderRefresh()
 {
-    // "None" has no version list; Horizon has one only when Minecraft 26.3 is selected.
+    // "None" has no version list; Horizon has one only when a supported Minecraft version is selected.
     if (ui->noneFilter->isChecked())
         return;
-    if (ui->horizonFilter->isChecked() && (!m_selectedVersion || m_selectedVersion->descriptor() != Horizon::minecraftVersion()))
+    if (ui->horizonFilter->isChecked() && (!m_selectedVersion || !Horizon::isSupportedMinecraftVersion(m_selectedVersion->descriptor())))
         return;
     ui->loaderVersionList->loadList(true);
 }
@@ -132,17 +132,18 @@ void CustomPage::loaderFilterChanged()
         return;
     } else if (ui->horizonFilter->isChecked()) {
         m_selectedLoader = Horizon::componentUid();
-        if (minecraftVersion == Horizon::minecraftVersion()) {
+        if (Horizon::isSupportedMinecraftVersion(minecraftVersion)) {
             ui->loaderVersionList->setExactFilter(BaseVersionList::ParentVersionRole, minecraftVersion);
             if (!m_horizonVersions)
                 m_horizonVersions = new HorizonVersionList(this);
+            m_horizonVersions->setMinecraftVersion(minecraftVersion);
             ui->loaderVersionList->initialize(m_horizonVersions);
             ui->loaderVersionList->selectRecommended();
             ui->loaderVersionList->setEmptyString(tr("Could not list the Horizon builds."));
         } else {
             ui->loaderVersionList->setExactFilter(BaseVersionList::ParentVersionRole, "AAA");  // empty list
             ui->loaderVersionList->setEmptyString(
-                tr("Horizon is Minecraft %1 rewritten in Rust. Select Minecraft %1.").arg(Horizon::minecraftVersion()));
+                tr("Horizon supports Minecraft %1.").arg(Horizon::supportedMinecraftVersions().join(", ")));
             ui->loaderVersionList->setEmptyMode(VersionListView::String);
         }
         suggestCurrent();
@@ -220,11 +221,11 @@ void CustomPage::suggestCurrent()
     }
 
     if (ui->horizonFilter->isChecked()) {
-        if (m_selectedVersion->descriptor() != Horizon::minecraftVersion()) {
+        if (!Horizon::isSupportedMinecraftVersion(m_selectedVersion->descriptor())) {
             dialog->setSuggestedPack();
             return;
         }
-        dialog->setSuggestedPack(tr("Horizon %1").arg(Horizon::minecraftVersion()),
+        dialog->setSuggestedPack(tr("Horizon %1").arg(m_selectedVersion->descriptor()),
                                  new VanillaCreationTask(m_selectedVersion, Horizon::componentUid(),
                                                          // Only a Horizon build: the list may still hold another loader's pick.
                                                          std::dynamic_pointer_cast<HorizonVersion>(m_selectedLoaderVersion)));
@@ -244,6 +245,8 @@ void CustomPage::suggestCurrent()
 
 void CustomPage::setSelectedVersion(BaseVersion::Ptr version)
 {
+    if (ui->horizonFilter->isChecked() && version != m_selectedVersion)
+        m_selectedLoaderVersion.reset();
     m_selectedVersion = version;
     suggestCurrent();
     loaderFilterChanged();

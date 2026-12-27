@@ -380,6 +380,7 @@ void VersionPage::on_actionChange_version_triggered()
     // Horizon: allow changing the build (release tag or "Automatic") via HorizonVersionList.
     if (patch->getID() == Horizon::componentUid()) {
         HorizonVersionList builds;
+        builds.setMinecraftVersion(m_profile->getComponentVersion("net.minecraft"));
         VersionSelectDialog vselect(&builds, tr("Change Horizon build"), this);
         vselect.setCurrentVersion(patch->getVersion());
         if (!vselect.exec() || !vselect.selectedVersion())

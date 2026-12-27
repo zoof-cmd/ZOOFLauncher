@@ -74,7 +74,7 @@ APIPage::APIPage(QWidget* parent) : QWidget(parent), ui(new Ui::APIPage)
         ui->pasteTypeComboBox->addItem(PasteUpload::PasteTypes.at(pasteType).name, pasteType);
     }
 
-    ui->horizonChannel->addItem(tr("Stable (checked builds, or last week's Nightly)"), QStringLiteral("stable"));
+    ui->horizonChannel->addItem(tr("Stable (release or latest weekly Nightly)"), QStringLiteral("stable"));
     ui->horizonChannel->addItem(tr("Nightly (the newest build)"), QStringLiteral("nightly"));
 
     void (QComboBox::*currentIndexChangedSignal)(int)(&QComboBox::currentIndexChanged);
@@ -234,7 +234,7 @@ void APIPage::loadSettings()
     ui->autoServersCheckBox->setChecked(s->get("PineconeAutoServers").toBool());
 
     // Horizon: an empty field means the default
-    for (auto [edit, key] : { std::pair{ ui->horizonBuildsRepo, "HorizonBuildsRepo" }, std::pair{ ui->horizonModIndexUrl, "HorizonModIndexUrl" },
+    for (auto [edit, key] : { std::pair{ ui->horizonReleasesUrl, "HorizonReleasesUrl" }, std::pair{ ui->horizonModIndexUrl, "HorizonModIndexUrl" },
                               std::pair{ ui->horizonSdkMirror, "HorizonSdkMirror" } }) {
         const auto setting = s->getSetting(key);
         const QString value = s->get(key).toString();
@@ -301,7 +301,7 @@ void APIPage::applySettings()
 
     s->set("PineconeAutoServers", ui->autoServersCheckBox->isChecked());
 
-    for (auto [edit, key] : { std::pair{ ui->horizonBuildsRepo, "HorizonBuildsRepo" }, std::pair{ ui->horizonModIndexUrl, "HorizonModIndexUrl" },
+    for (auto [edit, key] : { std::pair{ ui->horizonReleasesUrl, "HorizonReleasesUrl" }, std::pair{ ui->horizonModIndexUrl, "HorizonModIndexUrl" },
                               std::pair{ ui->horizonSdkMirror, "HorizonSdkMirror" } }) {
         const QString value = edit->text().trimmed();
         if (value.isEmpty())

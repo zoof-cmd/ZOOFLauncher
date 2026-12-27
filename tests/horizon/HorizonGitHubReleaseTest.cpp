@@ -42,7 +42,7 @@ void HorizonGitHubReleaseTest::parsesLatestWorldAtlasRelease()
     QCOMPARE(mod->id, QStringLiteral("world_atlas"));
     QCOMPARE(static_cast<int>(mod->kind), static_cast<int>(Horizon::HorizonModKind::NativeMod));
     QCOMPARE(mod->version, QStringLiteral("0.4.1-horizon.1"));
-    QCOMPARE(mod->game, QStringLiteral("26.3"));
+    QVERIFY(mod->game.isEmpty());
     QCOMPARE(mod->file, QStringLiteral("world_atlas-0.4.1.hmod"));
     QCOMPARE(mod->fileUrl, asset.value("browser_download_url").toString());
     QCOMPARE(mod->sha256, QStringLiteral("0429bf5ebad44b0b28670ea2c117b3b1b158a7e8598a16ab9720ea0f0b3d7f8f"));

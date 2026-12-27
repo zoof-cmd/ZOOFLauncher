@@ -12,8 +12,8 @@ class MinecraftInstance;
 /*!
  * Horizon as a component of an ordinary Minecraft instance, beside Minecraft itself, like a mod loader.
  *
- * Horizon is Minecraft: Java Edition 26.3 rewritten in Rust. An instance plays it when its pack profile holds the
- * local component Horizon::componentUid(): that component requires net.minecraft 26.3 (whose files Horizon prepares
+ * Horizon is Minecraft: Java Edition rewritten in Rust. An instance plays it when its pack profile holds the
+ * local component Horizon::componentUid(): that component requires net.minecraft at the selected version (whose files Horizon prepares
  * its resources from) and adds the trait "horizon", which switches the launch from Java to horizon-client.
  */
 namespace Horizon {
@@ -23,6 +23,9 @@ QString componentUid();
 
 //! The Minecraft version Horizon is a rewrite of.
 QString minecraftVersion();
+QString legacyMinecraftVersion();
+QStringList supportedMinecraftVersions();
+bool isSupportedMinecraftVersion(const QString& version);
 
 //! The trait the Horizon component adds to the launch profile.
 QString trait();
@@ -31,9 +34,9 @@ QString trait();
 QString autoBuild();
 
 //! Adds the Horizon component to a profile (writes patches/<uid>.json). `build` is a release tag the instance stays on,
-//! or empty or autoBuild() to follow the channel. The caller sets net.minecraft to minecraftVersion(). Returns false
+//! or empty or autoBuild() to follow the channel. The caller sets net.minecraft first. Returns false
 //! when the patch file can't be written.
-bool installComponent(PackProfile* profile, const QString& build = {});
+bool installComponent(PackProfile* profile, const QString& build = {}, const QString& version = {});
 
 //! Switches the profile's Horizon component to `build` (as in installComponent) and reloads the profile.
 bool setBuild(PackProfile* profile, const QString& build);

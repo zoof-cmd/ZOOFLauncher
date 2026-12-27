@@ -33,7 +33,7 @@ class HorizonVersion : public BaseVersion {
 
 /*!
  * The Horizon builds an instance can be set to: "Automatic" first, then the releases of the builds repository
- * (setting HorizonBuildsRepo) this computer can play, newest first. "Automatic" is there even when the repository
+ * (setting HorizonReleasesUrl) this computer can play, newest first. "Automatic" is there even when the repository
  * can't be reached, and is the recommended choice.
  */
 class HorizonVersionList : public BaseVersionList {
@@ -52,11 +52,15 @@ class HorizonVersionList : public BaseVersionList {
 
     //! Replaces the releases with `releases` (newest first), keeping "Automatic" first.
     void setReleases(const QList<Horizon::Release>& releases);
+    void setMinecraftVersion(const QString& version);
 
    protected slots:
     void updateListData(QList<BaseVersion::Ptr>) override {}
 
    private:
+    void rebuild();
+    QString m_game;
+    QList<Horizon::Release> m_releases;
     QList<BaseVersion::Ptr> m_versions;
     bool m_loaded = false;
     Task::Ptr m_loadTask;

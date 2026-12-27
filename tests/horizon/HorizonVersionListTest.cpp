@@ -13,134 +13,19 @@
 #include <horizon/HorizonComponent.h>
 #include <horizon/HorizonVersionList.h>
 
-namespace {
-
-QJsonObject makeRelease(const QString& tag,
-                        const QString& published,
-                        bool draft = false,
-                        bool prerelease = false,
-                        const QStringList& assets = {"horizon-linux-x86_64.tar.gz", "SHA256SUMS"}) {
-    QJsonObject release;
-    release["tag_name"] = tag;
-    release["draft"] = draft;
-    release["prerelease"] = prerelease;
-    release["published_at"] = published;
-    QJsonArray assetsArray;
-    for (const QString& asset : assets) {
-        QJsonObject assetObj;
-        assetObj["name"] = asset;
-        assetsArray.append(assetObj);
-    }
-    release["assets"] = assetsArray;
-    return release;
-}
-
-QDateTime utc(const QString& iso) {
-    return QDateTime::fromString(iso, Qt::ISODate).toUTC();
-}
-
-const QString platformAsset = QStringLiteral("horizon-linux-x86_64.tar.gz");
-
-}  // namespace
-
 class HorizonVersionListTest : public QObject {
     Q_OBJECT
 
 private slots:
-    void test_playableReleases_sorts_newest_first();
-    void test_playableReleases_verified_only_stable_non_prerelease();
-    void test_playableReleases_skips_invalid();
     void test_versionList_without_releases_has_automatic();
     void test_versionList_lists_releases_after_automatic();
     void test_staleBuilds_keeps_newest_and_pinned();
     void test_pathSize_counts_files_in_folders();
-    void test_repoSlug_accepts_owner_repo_and_links();
 };
-
-void HorizonVersionListTest::test_playableReleases_sorts_newest_first() {
-    // Input is deliberately out of order; the result must be newest first by published_at
-    QJsonArray releases;
-    releases.append(makeRelease(QStringLiteral("nightly-2026-11-25"), QStringLiteral("2026-11-25T10:00:00Z")));
-    releases.append(makeRelease(QStringLiteral("nightly-2026-12-01"), QStringLiteral("2026-12-01T10:00:00Z")));  // newest
-    releases.append(makeRelease(QStringLiteral("nightly-2026-11-27"), QStringLiteral("2026-11-27T10:00:00Z")));
-
-    const auto playable = Horizon::playableReleases(releases, platformAsset);
-    QCOMPARE(playable.size(), 3);
-    QCOMPARE(playable.at(0).tag, QStringLiteral("nightly-2026-12-01"));
-    QCOMPARE(playable.at(1).tag, QStringLiteral("nightly-2026-11-27"));
-    QCOMPARE(playable.at(2).tag, QStringLiteral("nightly-2026-11-25"));
-    QCOMPARE(playable.at(0).published, utc(QStringLiteral("2026-12-01T10:00:00Z")));
-    QCOMPARE(playable.at(1).published, utc(QStringLiteral("2026-11-27T10:00:00Z")));
-    QCOMPARE(playable.at(2).published, utc(QStringLiteral("2026-11-25T10:00:00Z")));
-}
-
-void HorizonVersionListTest::test_playableReleases_verified_only_stable_non_prerelease() {
-    QJsonArray releases;
-    releases.append(makeRelease(QStringLiteral("stable-2026-11-28"), QStringLiteral("2026-11-28T10:00:00Z")));              // verified
-    releases.append(makeRelease(QStringLiteral("stable-2026-11-29"), QStringLiteral("2026-11-29T10:00:00Z"), false, true));  // prerelease
-    releases.append(makeRelease(QStringLiteral("nightly-2026-12-01"), QStringLiteral("2026-12-01T10:00:00Z")));              // not stable
-
-    const auto playable = Horizon::playableReleases(releases, platformAsset);
-    QCOMPARE(playable.size(), 3);
-    // Newest first: nightly-2026-12-01, stable-2026-11-29, stable-2026-11-28
-    QCOMPARE(playable.at(0).tag, QStringLiteral("nightly-2026-12-01"));
-    QCOMPARE(playable.at(0).verified, false);
-    QCOMPARE(playable.at(1).tag, QStringLiteral("stable-2026-11-29"));
-    QCOMPARE(playable.at(1).verified, false);  // stable-* but prerelease
-    QCOMPARE(playable.at(2).tag, QStringLiteral("stable-2026-11-28"));
-    QCOMPARE(playable.at(2).verified, true);
-}
-
-void HorizonVersionListTest::test_playableReleases_skips_invalid() {
-    const auto isOnly = [](const QList<Horizon::Release>& playable, const QString& tag) {
-        return playable.size() == 1 && playable.first().tag == tag;
-    };
-
-    // 1. draft
-    {
-        QJsonArray releases;
-        releases.append(makeRelease(QStringLiteral("nightly-2026-12-01"), QStringLiteral("2026-12-01T10:00:00Z"), true));  // draft
-        releases.append(makeRelease(QStringLiteral("nightly-2026-11-27"), QStringLiteral("2026-11-27T10:00:00Z")));        // valid
-        QVERIFY(isOnly(Horizon::playableReleases(releases, platformAsset), QStringLiteral("nightly-2026-11-27")));
-    }
-
-    // 2. missing platformAsset
-    {
-        QJsonArray releases;
-        releases.append(
-            makeRelease(QStringLiteral("nightly-2026-12-01"), QStringLiteral("2026-12-01T10:00:00Z"), false, false, {"SHA256SUMS"}));
-        releases.append(makeRelease(QStringLiteral("nightly-2026-11-27"), QStringLiteral("2026-11-27T10:00:00Z")));
-        QVERIFY(isOnly(Horizon::playableReleases(releases, platformAsset), QStringLiteral("nightly-2026-11-27")));
-    }
-
-    // 3. missing SHA256SUMS
-    {
-        QJsonArray releases;
-        releases.append(makeRelease(QStringLiteral("nightly-2026-12-01"), QStringLiteral("2026-12-01T10:00:00Z"), false, false,
-                                    {"horizon-linux-x86_64.tar.gz"}));
-        releases.append(makeRelease(QStringLiteral("nightly-2026-11-27"), QStringLiteral("2026-11-27T10:00:00Z")));
-        QVERIFY(isOnly(Horizon::playableReleases(releases, platformAsset), QStringLiteral("nightly-2026-11-27")));
-    }
-
-    // 4. unsafe tag
-    {
-        QJsonArray releases;
-        releases.append(makeRelease(QStringLiteral("../evil"), QStringLiteral("2026-12-01T10:00:00Z")));
-        releases.append(makeRelease(QStringLiteral("nightly-2026-11-27"), QStringLiteral("2026-11-27T10:00:00Z")));
-        QVERIFY(isOnly(Horizon::playableReleases(releases, platformAsset), QStringLiteral("nightly-2026-11-27")));
-    }
-
-    // 5. invalid published_at
-    {
-        QJsonArray releases;
-        releases.append(makeRelease(QStringLiteral("nightly-2026-12-01"), QStringLiteral("not a date")));
-        releases.append(makeRelease(QStringLiteral("nightly-2026-11-27"), QStringLiteral("2026-11-27T10:00:00Z")));
-        QVERIFY(isOnly(Horizon::playableReleases(releases, platformAsset), QStringLiteral("nightly-2026-11-27")));
-    }
-}
 
 void HorizonVersionListTest::test_versionList_without_releases_has_automatic() {
     HorizonVersionList list(nullptr);
+    QCOMPARE(Horizon::minecraftVersion(), QStringLiteral("26.4.1"));
 
     QCOMPARE(list.count(), 1);
     QCOMPARE(list.at(0)->descriptor(), Horizon::autoBuild());
@@ -151,8 +36,14 @@ void HorizonVersionListTest::test_versionList_without_releases_has_automatic() {
 
 void HorizonVersionListTest::test_versionList_lists_releases_after_automatic() {
     QList<Horizon::Release> releases;
-    releases.append({QStringLiteral("stable-2026-11-28"), utc(QStringLiteral("2026-11-28T10:00:00Z")), true});
-    releases.append({QStringLiteral("nightly-2026-11-27"), utc(QStringLiteral("2026-11-27T10:00:00Z")), false});
+    Horizon::Release current;
+    current.tag = "v0.2.99";
+    current.minecraft = "26.4.1";
+    current.verified = true;
+    releases.append(current);
+    current.tag = "nightly-2026-11-27";
+    current.verified = false;
+    releases.append(current);
 
     HorizonVersionList list(nullptr);
     list.setReleases(releases);
@@ -161,7 +52,7 @@ void HorizonVersionListTest::test_versionList_lists_releases_after_automatic() {
 
     // Row 0 is "Automatic", the releases keep the order they were given in.
     QCOMPARE(list.at(0)->descriptor(), Horizon::autoBuild());
-    QCOMPARE(list.at(1)->descriptor(), QStringLiteral("stable-2026-11-28"));
+    QCOMPARE(list.at(1)->descriptor(), QStringLiteral("v0.2.99"));
     QCOMPARE(list.at(2)->descriptor(), QStringLiteral("nightly-2026-11-27"));
 
     // "Automatic" is recommended, pinned releases are not.
@@ -179,6 +70,11 @@ void HorizonVersionListTest::test_versionList_lists_releases_after_automatic() {
     // SortRole puts "Automatic" first when sorting descending.
     QVERIFY(list.data(list.index(0), BaseVersionList::SortRole).toInt() >
             list.data(list.index(1), BaseVersionList::SortRole).toInt());
+    list.setMinecraftVersion("26.3");
+    QCOMPARE(list.count(), 1);
+    QCOMPARE(list.data(list.index(0), BaseVersionList::ParentVersionRole).toString(), QString("26.3"));
+    list.setMinecraftVersion("26.4.1");
+    QCOMPARE(list.count(), 3);
 }
 
 void HorizonVersionListTest::test_staleBuilds_keeps_newest_and_pinned() {
@@ -203,19 +99,6 @@ void HorizonVersionListTest::test_pathSize_counts_files_in_folders() {
     QCOMPARE(Horizon::pathSize(dir.path()), qint64(60));
     QCOMPARE(Horizon::pathSize(dir.filePath("a/two")), qint64(20));
     QCOMPARE(Horizon::pathSize(dir.filePath("missing")), qint64(0));
-}
-
-void HorizonVersionListTest::test_repoSlug_accepts_owner_repo_and_links() {
-    QCOMPARE(Horizon::repoSlug("horizon-rust/horizon"), QStringLiteral("horizon-rust/horizon"));
-    QCOMPARE(Horizon::repoSlug("  zoof-cmd/horizon  "), QStringLiteral("zoof-cmd/horizon"));
-    QCOMPARE(Horizon::repoSlug("https://github.com/horizon-rust/horizon/releases"),
-             QStringLiteral("horizon-rust/horizon"));
-    QCOMPARE(Horizon::repoSlug("https://github.com/horizon-rust/horizon"), QStringLiteral("horizon-rust/horizon"));
-    QCOMPARE(Horizon::repoSlug("https://github.com/horizon-rust/horizon.git/"), QStringLiteral("horizon-rust/horizon"));
-    QVERIFY(Horizon::repoSlug("https://example.com/horizon-rust/horizon/releases").isEmpty());
-    QVERIFY(Horizon::repoSlug("https://github.com/horizon-rust").isEmpty());
-    QVERIFY(Horizon::repoSlug("").isEmpty());
-    QVERIFY(Horizon::repoSlug("a/b/c").isEmpty());
 }
 
 QTEST_GUILESS_MAIN(HorizonVersionListTest)

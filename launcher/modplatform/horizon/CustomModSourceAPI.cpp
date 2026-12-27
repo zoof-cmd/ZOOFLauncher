@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "horizon/HorizonComponent.h"
 #include "CustomModSourceAPI.h"
 
 #include <QDateTime>
@@ -109,7 +110,7 @@ ModPlatform::IndexedPack::Ptr toPack(const HorizonModIndexData& indexData, const
     version.version = mod.version;
     version.version_number = mod.version;
     version.version_type = ModPlatform::IndexedVersionType::Release;
-    version.mcVersion = { mod.game.isEmpty() ? QStringLiteral("26.3") : mod.game };
+    version.mcVersion = mod.game.isEmpty() ? Horizon::supportedMinecraftVersions() : QStringList{ mod.game };
     // Build download URL from mirror_base
     version.downloadUrl = mod.fileUrl.isEmpty() ? indexData.mirrorBase + "/files/" + QUrl::toPercentEncoding(mod.file) : mod.fileUrl;
     version.date = mod.published;

@@ -8,7 +8,7 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
-#include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QRegularExpression>
@@ -46,26 +46,6 @@ QString resourcesDir(const QString& tag)
 QString serverJarPath(const QString& minecraftVersion)
 {
     return FS::PathCombine(dataRoot(), "server", minecraftVersion, "server.jar");
-}
-
-QString repoSlug(const QString& value)
-{
-    QString repo = value.trimmed();
-    if (repo.contains(QLatin1String("://"))) {
-        const QUrl url(repo);
-        if (url.host() != QLatin1String("github.com") && url.host() != QLatin1String("www.github.com"))
-            return {};
-        const auto parts = url.path().split('/', Qt::SkipEmptyParts);
-        repo = parts.size() >= 2 ? parts.at(0) + QLatin1Char('/') + parts.at(1) : QString();
-    }
-    while (repo.endsWith('/'))
-        repo.chop(1);
-    if (repo.endsWith(QLatin1String(".git")))
-        repo.chop(4);
-    static const QRegularExpression pattern(QStringLiteral("\\A[A-Za-z0-9-]+/[A-Za-z0-9_.-]+\\z"));
-    if (!pattern.match(repo).hasMatch() || repo.endsWith(QLatin1String("/.")) || repo.endsWith(QLatin1String("/..")))
-        return {};
-    return repo;
 }
 
 QString platformAsset()
@@ -113,16 +93,6 @@ bool matchesReleaseChecksum(const QByteArray& sums, const QString& path)
     return !expected.isEmpty() && sha256Of(path) == expected;
 }
 
-QString sdkAsset()
-{
-    QString platform = platformAsset();
-    if (platform.isEmpty())
-        return {};
-    // horizon-linux-x86_64.tar.gz -> horizon-sdk-linux-x86_64.tar.gz; horizon-windows-x64.zip -> horizon-sdk-windows-x64.tar.gz
-    platform.remove(QRegularExpression(QStringLiteral("\\.(tar\\.gz|zip)$")));
-    return QStringLiteral("horizon-sdk-") + platform.mid(QStringLiteral("horizon-").size()) + QStringLiteral(".tar.gz");
-}
-
 QString sdkDir(const QString& tag)
 {
     return FS::PathCombine(dataRoot(), "sdk", tag);
@@ -158,13 +128,22 @@ bool isInstalledBaseBuild(const QString& dir)
     return isInstalledBuild(dir) && QFileInfo(QDir(dir).filePath(executableName("horizon-prepare"))).isFile();
 }
 
-QStringList installedBuilds()
+QString buildMinecraftVersion(const QString& dir)
+{
+    QFile file(QDir(dir).filePath("research-lock.json"));
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return QJsonDocument::fromJson(file.readAll()).object().value("minecraft").toObject().value("version").toString();
+}
+
+QStringList installedBuilds(const QString& game)
 {
     static const QRegularExpression dated(QStringLiteral("^(?:nightly|stable)-(\\d{4}-\\d{2}-\\d{2})"));
     const QDir builds(buildsRoot());
     QList<std::pair<QString, QString>> keyed;  // sort key, tag
     for (const auto& tag : builds.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-        if (!isInstalledBaseBuild(builds.filePath(tag)))
+        if (!isSafeTag(tag) || !isInstalledBaseBuild(builds.filePath(tag)) ||
+            (!game.isEmpty() && buildMinecraftVersion(builds.filePath(tag)) != game))
             continue;
         // Nightly and Stable builds sort by their date, then by when they were installed; other tags (test-<branch>-<sha>)
         // by the day they were installed, as if built then, rather than as older than every dated build.
@@ -180,9 +159,9 @@ QStringList installedBuilds()
     return tags;
 }
 
-QString newestInstalledBuild()
+QString newestInstalledBuild(const QString& game)
 {
-    const auto tags = installedBuilds();
+    const auto tags = installedBuilds(game);
     return tags.isEmpty() ? QString() : tags.first();
 }
 
@@ -195,9 +174,20 @@ QStringList staleBuilds(const QStringList& newestFirst, const QSet<QString>& kee
     return stale;
 }
 
+QStringList staleBuildsPerVersion(const QSet<QString>& keep, int keepNewest)
+{
+    QMap<QString, QStringList> groups;
+    for (const auto& tag : installedBuilds())
+        groups[buildMinecraftVersion(buildDir(tag))] << tag;
+    QStringList stale;
+    for (const auto& tags : std::as_const(groups))
+        stale << staleBuilds(tags, keep, keepNewest);
+    return stale;
+}
+
 QStringList pruneBuilds(const QSet<QString>& keep, int keepNewest)
 {
-    const auto stale = staleBuilds(installedBuilds(), keep, keepNewest);
+    const auto stale = staleBuildsPerVersion(keep, keepNewest);
     for (const auto& tag : stale) {
         if (!isSafeTag(tag))
             continue;
@@ -276,111 +266,6 @@ bool isSafeTag(const QString& tag)
 {
     static const QRegularExpression safe(QStringLiteral("\\A[A-Za-z0-9][A-Za-z0-9._-]{0,127}\\z"));
     return safe.match(tag).hasMatch();
-}
-
-namespace {
-QString uniqueAssetUrl(const QJsonObject& release, const QString& repo, const QString& tag, const QString& name)
-{
-    static const QRegularExpression repository(QStringLiteral("\\A[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*\\z"));
-    static const QRegularExpression fileName(QStringLiteral("\\A[A-Za-z0-9][A-Za-z0-9._-]*\\z"));
-    if (!repository.match(repo).hasMatch() || !fileName.match(name).hasMatch())
-        return {};
-    const QString expected = QStringLiteral("https://github.com/") + repo + QStringLiteral("/releases/download/") + tag
-                             + QLatin1Char('/') + name;
-    QString result;
-    int count = 0;
-    for (const auto& value : release.value("assets").toArray()) {
-        const auto asset = value.toObject();
-        if (asset.value("name").toString() != name)
-            continue;
-        ++count;
-        if (asset.value("browser_download_url").toString() == expected)
-            result = expected;
-    }
-    return count == 1 ? result : QString();
-}
-}  // namespace
-
-std::optional<SdkAssets> sdkAssetsForRelease(const QJsonObject& release, const QString& tag, const QString& repo, const QString& sdkName)
-{
-    if (!isSafeTag(tag) || release.value("tag_name").toString() != tag || release.value("draft").toBool()
-        || sdkName == QLatin1String("horizon-source.tar.gz") || sdkName == QLatin1String("SHA256SUMS"))
-        return std::nullopt;
-    SdkAssets assets { uniqueAssetUrl(release, repo, tag, sdkName),
-                       uniqueAssetUrl(release, repo, tag, QStringLiteral("horizon-source.tar.gz")),
-                       uniqueAssetUrl(release, repo, tag, QStringLiteral("SHA256SUMS")) };
-    if (assets.sdkUrl.isEmpty() || assets.sourceUrl.isEmpty() || assets.sumsUrl.isEmpty())
-        return std::nullopt;
-    return assets;
-}
-
-QString newestSdkNightly(const QJsonArray& releases, const QString& repo, const QString& platformName, const QString& sdkName,
-                         const QString& excludedTag)
-{
-    QString newest;
-    QDateTime latest;
-    for (const auto& value : releases) {
-        const auto release = value.toObject();
-        const QString tag = release.value("tag_name").toString();
-        if (!tag.startsWith(QLatin1String("nightly-")) || tag == excludedTag
-            || !sdkAssetsForRelease(release, tag, repo, sdkName)
-            || platformName == sdkName || platformName == QLatin1String("horizon-source.tar.gz")
-            || platformName == QLatin1String("SHA256SUMS") || uniqueAssetUrl(release, repo, tag, platformName).isEmpty())
-            continue;
-        const QString timestamp = release.value("published_at").toString();
-        static const QRegularExpression zone(QStringLiteral("(?:Z|[+-]\\d{2}:\\d{2})\\z"));
-        const QDateTime published = QDateTime::fromString(timestamp, Qt::ISODate);
-        if (!zone.match(timestamp).hasMatch() || !published.isValid())
-            continue;
-        if (!latest.isValid() || published.toUTC() > latest) {
-            latest = published.toUTC();
-            newest = tag;
-        }
-    }
-    return newest;
-}
-
-QList<Release> playableReleases(const QJsonArray& releases, const QString& platformAsset)
-{
-    QList<Release> playable;
-    for (const auto& value : releases) {
-        const auto release = value.toObject();
-        const QString tag = release.value("tag_name").toString();
-        if (release.value("draft").toBool() || !isSafeTag(tag))
-            continue;
-        bool hasBuild = false, hasSums = false;
-        for (const auto& asset : release.value("assets").toArray()) {
-            const QString name = asset.toObject().value("name").toString();
-            hasBuild = hasBuild || name == platformAsset;
-            hasSums = hasSums || name == QLatin1String("SHA256SUMS");
-        }
-        const auto published = QDateTime::fromString(release.value("published_at").toString(), Qt::ISODate);
-        if (!hasBuild || !hasSums || !published.isValid())
-            continue;
-        playable.append({ tag, published.toUTC(), tag.startsWith(QLatin1String("stable-")) && !release.value("prerelease").toBool() });
-    }
-    std::stable_sort(playable.begin(), playable.end(), [](const Release& a, const Release& b) { return a.published > b.published; });
-    return playable;
-}
-
-QString pickRelease(const QJsonArray& releases, bool stable, const QString& platformAsset, const QDateTime& now)
-{
-    const auto candidates = playableReleases(releases, platformAsset);
-    if (candidates.isEmpty())
-        return {};
-    if (!stable)
-        return candidates.first().tag;
-
-    // Stable: the newest build checked by hand (stable-*), else the newest one from before this week, else the newest.
-    for (const auto& candidate : candidates)
-        if (candidate.verified)
-            return candidate.tag;
-    const QDate today = now.toUTC().date();
-    const QDateTime weekStart(today.addDays(1 - today.dayOfWeek()), QTime(0, 0), QTimeZone::utc());
-    for (const auto& candidate : candidates)
-        if (candidate.published < weekStart)
-            return candidate.tag;
-    return candidates.first().tag;
 }
 
 }  // namespace Horizon

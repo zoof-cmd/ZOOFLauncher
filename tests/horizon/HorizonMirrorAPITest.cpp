@@ -92,7 +92,7 @@ void HorizonMirrorAPITest::test_realOfficialSchemaWhenProvided()
     QVERIFY(index.data().officialSchema);
     QVERIFY(!index.data().mods.isEmpty());
     for (const auto& mod : index.data().mods) {
-        QCOMPARE(mod.game, QStringLiteral("26.3"));
+        QVERIFY(mod.game == "26.3" || mod.game == "26.4.1");
         QVERIFY(mod.kind != Horizon::HorizonModKind::NativeMod);
         QVERIFY(index.downloadUrl(mod).startsWith("https://"));
         QCOMPARE(mod.sha256.size(), 64);
@@ -132,7 +132,7 @@ void HorizonMirrorAPITest::test_officialSchema()
                                                    version("4", hashA, "26.4"), version("5", hashA, "26.3", "unknown"),
                                                    version("1", hashC) }),
             project("native", "native-mod", QJsonArray{ version("1", hashC) }),
-            project("shader", "shader", QJsonArray{ version("1", hashC, "26.3", "0.2", "https://example.org/a.hshader", "a.hshader") }),
+            project("shader", "shader", QJsonArray{ version("1", hashC, "26.4.1", "0.2", "https://example.org/a.hshader", "a.hshader") }),
             project("same_hash", "mod", QJsonArray{ version("1", hashB) }),
             project("http", "mod", QJsonArray{ version("1", hashC, "26.3", "0.2", "http://example.org/mod.hmod") }),
             project("traversal", "mod", QJsonArray{ version("1", hashC, "26.3", "0.2", "https://example.org/mod.hmod", "../mod.hmod") }),
@@ -158,6 +158,7 @@ void HorizonMirrorAPITest::test_officialSchema()
     const auto shaders = CustomModSourceAPI::packsFrom({ index.data() }, ModPlatform::ResourceType::ShaderPack, {}, "name", 0);
     QCOMPARE(shaders.size(), 1);
     QCOMPARE(shaders.first()->versions.first().fileId.toString(), QStringLiteral("shader"));
+    QCOMPARE(shaders.first()->versions.first().mcVersion, QStringList{ "26.4.1" });
 
     root.insert("revoked", QJsonArray{ QJsonObject{ { "id", "normal" }, { "sha256", 42 } } });
     QVERIFY(!index.load(QJsonDocument(root).toJson(), &error));

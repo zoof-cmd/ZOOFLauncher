@@ -30,7 +30,7 @@ std::unique_ptr<MinecraftInstance> VanillaCreationTask::createInstance()
     if (m_using_loader && m_loader == Horizon::componentUid()) {
         // Horizon component version is the selected build, or "Automatic" (autoBuild()).
         const QString build = m_loader_version ? m_loader_version->descriptor() : QString();
-        if (!Horizon::installComponent(components, build))
+        if (!Horizon::installComponent(components, build, m_version->descriptor()))
             qWarning() << "Could not add the Horizon component to" << name();
     } else if (m_using_loader) {
         components->setComponentVersion(m_loader, m_loader_version->descriptor());

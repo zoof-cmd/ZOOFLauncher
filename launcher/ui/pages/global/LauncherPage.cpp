@@ -117,8 +117,8 @@ void LauncherPage::cleanUpHorizonData()
     QList<Item> items;
 
     Item old;
-    old.title = tr("Old Horizon game builds (the newest one and those instances use stay)");
-    old.buildTags = Horizon::staleBuilds(Horizon::installedBuilds(), keep, 1);
+    old.title = tr("Old Horizon game builds (keep the newest per Minecraft version and all pinned builds)");
+    old.buildTags = Horizon::staleBuildsPerVersion(keep, 1);
     for (const auto& tag : old.buildTags)
         for (const auto& path : Horizon::buildPaths(tag))
             old.bytes += Horizon::pathSize(path);

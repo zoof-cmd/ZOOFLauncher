@@ -717,8 +717,8 @@ bool prepareHorizonProfile(SettingsObject* globalSettings, const QString& instan
     MinecraftInstance temporary(globalSettings, std::move(temporarySettings), staging.path());
     auto profile = temporary.getPackProfile();
     profile->buildingFromScratch();
-    if (!profile->setComponentVersion("net.minecraft", Horizon::minecraftVersion(), true) ||
-        !Horizon::installComponent(profile))
+    if (!profile->setComponentVersion("net.minecraft", Horizon::legacyMinecraftVersion(), true) ||
+        !Horizon::installComponent(profile, {}, Horizon::legacyMinecraftVersion()))
         return false;
     profile->saveNow();
 
@@ -736,7 +736,7 @@ bool prepareHorizonProfile(SettingsObject* globalSettings, const QString& instan
     for (const auto& value : requirements) {
         const auto requirement = value.toObject();
         if (requirement.value("uid").toString() == "net.minecraft" &&
-            requirement.value("equals").toString() == Horizon::minecraftVersion())
+            requirement.value("equals").toString() == Horizon::legacyMinecraftVersion())
             minecraftRequired = true;
     }
     bool minecraftPresent = false;
@@ -746,7 +746,7 @@ bool prepareHorizonProfile(SettingsObject* globalSettings, const QString& instan
         if (component.value("disabled").toBool())
             continue;
         if (component.value("uid").toString() == "net.minecraft" &&
-            component.value("version").toString() == Horizon::minecraftVersion())
+            component.value("version").toString() == Horizon::legacyMinecraftVersion())
             minecraftPresent = true;
         if (component.value("uid").toString() == Horizon::componentUid() &&
             component.value("cachedVersion").toString() == Horizon::autoBuild())

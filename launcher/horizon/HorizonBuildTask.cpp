@@ -5,10 +5,7 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QRegularExpression>
+#include <QFileInfo>
 #include <QSaveFile>
 
 #include "Application.h"
@@ -46,7 +43,12 @@ void HorizonBuildTask::executeTask()
         fail(tr("Horizon has no build for this computer. It runs on Windows x64 and Linux x86_64."));
         return;
     }
-    // An instance set to one build plays it as soon as it is installed, without asking the repository.
+    if (!Horizon::isSupportedMinecraftVersion(m_context->minecraftVersion) ||
+        (!m_pinned.isEmpty() && !Horizon::isSafeTag(m_pinned))) {
+        fail(tr("Unsupported Horizon instance: Minecraft %1, build %2.").arg(m_context->minecraftVersion, m_pinned));
+        return;
+    }
+    // A withdrawn pinned build remains usable locally if its lock matches.
     if (!m_pinned.isEmpty() && Horizon::isInstalledBaseBuild(Horizon::buildDir(m_pinned))) {
         finishWith(m_pinned);
         return;
@@ -56,9 +58,9 @@ void HorizonBuildTask::executeTask()
         return;
     }
 
-    const QString repo = Horizon::repoSlug(APPLICATION->settings()->get("HorizonBuildsRepo").toString());
-    if (repo.isEmpty()) {
-        useInstalled(tr("No Horizon builds repository is set (Settings > APIs)."));
+    const auto url = Horizon::releasesUrl();
+    if (url.isEmpty()) {
+        useInstalled(tr("Invalid Horizon release list URL (Settings > APIs)."));
         return;
     }
 
@@ -68,9 +70,8 @@ void HorizonBuildTask::executeTask()
     else
         setStatus(stable ? tr("Looking for the Stable Horizon build...") : tr("Looking for the newest Nightly Horizon build..."));
     m_job = makeShared<NetJob>(tr("Horizon release"), APPLICATION->network());
-    const QString path = m_pinned.isEmpty() ? QStringLiteral("releases?per_page=50") : QStringLiteral("releases/tags/") + m_pinned;
-    auto [download, response] = Net::Download::makeByteArray(QUrl(QStringLiteral("https://api.github.com/repos/%1/%2").arg(repo, path)));
-    m_releaseJson = response;
+    auto [download, response] = Net::Download::makeByteArray(url);
+    m_response = response;
     m_job->addNetAction(download);
     connect(m_job.get(), &Task::succeeded, this, &HorizonBuildTask::releaseFetched);
     connect(m_job.get(), &Task::failed, this, [this](const QString& reason) {
@@ -81,49 +82,44 @@ void HorizonBuildTask::executeTask()
 
 void HorizonBuildTask::releaseFetched()
 {
-    QJsonParseError parseError;
-    const auto document = QJsonDocument::fromJson(*m_releaseJson, &parseError);
-    const bool stable = APPLICATION->settings()->get("HorizonChannel").toString() != QLatin1String("nightly");
-    QJsonArray releases;
-    if (m_pinned.isEmpty()) {
-        releases = document.array();
-        m_tag = Horizon::pickRelease(releases, stable, Horizon::platformAsset(), QDateTime::currentDateTimeUtc());
-    } else {
-        // releases/tags/<tag> answers with that one release.
-        releases.append(document.object());
-        const auto playable = Horizon::playableReleases(releases, Horizon::platformAsset());
-        m_tag = !playable.isEmpty() && playable.first().tag == m_pinned ? m_pinned : QString();
-    }
-    if (parseError.error != QJsonParseError::NoError || m_tag.isEmpty()) {
-        useInstalled(m_pinned.isEmpty()
-                         ? tr("The Horizon builds repository has no usable %1 build.").arg(stable ? tr("Stable") : tr("Nightly"))
-                         : tr("The Horizon builds repository has no usable build %1 for this computer.").arg(m_pinned));
+    QString error;
+    const auto list = Horizon::parseReleasesList(*m_response, &error);
+    if (!list) {
+        fail(error);
         return;
     }
-    QJsonObject release;
-    for (const auto& value : releases)
-        if (value.toObject().value("tag_name").toString() == m_tag)
-            release = value.toObject();
+    const bool stable = APPLICATION->settings()->get("HorizonChannel").toString() != "nightly";
+    const auto chosen = Horizon::pickRelease(*list, stable, Horizon::platformAsset(), m_context->minecraftVersion, m_pinned);
+    if (!chosen) {
+        useInstalled(tr("No matching Horizon download for Minecraft %1 on this platform.").arg(m_context->minecraftVersion));
+        return;
+    }
+    m_release = *chosen;
+    m_tag = m_release.tag;
     if (Horizon::isInstalledBaseBuild(Horizon::buildDir(m_tag))) {
         finishWith(m_tag);
         return;
     }
 
+    const auto base = list->bases.first();
+    m_archiveUrl = QUrl(Horizon::fillUrl(base, m_release.sourceTag, Horizon::platformAsset()));
+    const QUrl sumsUrl(Horizon::fillUrl(base, m_release.sourceTag, "SHA256SUMS"));
+    m_job = makeShared<NetJob>(tr("Horizon checksums"), APPLICATION->network());
+    auto [download, bytes] = Net::Download::makeByteArray(sumsUrl);
+    m_response = bytes;
+    m_job->addNetAction(download);
+    connect(m_job.get(), &Task::succeeded, this, &HorizonBuildTask::sumsFetched);
+    connect(m_job.get(), &Task::failed, this, &HorizonBuildTask::useInstalled);
+    m_job->start();
+}
+
+void HorizonBuildTask::sumsFetched()
+{
     const QString assetName = Horizon::platformAsset();
-    QString archiveUrl;
-    QString sumsUrl;
-    for (const auto& value : release.value("assets").toArray()) {
-        const auto asset = value.toObject();
-        if (asset.value("name").toString() == assetName)
-            archiveUrl = asset.value("browser_download_url").toString();
-        else if (asset.value("name").toString() == QLatin1String("SHA256SUMS"))
-            sumsUrl = asset.value("browser_download_url").toString();
-    }
-    if (archiveUrl.isEmpty() || sumsUrl.isEmpty()) {
-        useInstalled(tr("Horizon %1 has no %2 or SHA256SUMS.").arg(m_tag, assetName));
+    if (!Horizon::validSums(*m_response, m_release, assetName)) {
+        fail(tr("SHA256SUMS for Horizon %1 does not match the signed release list.").arg(m_tag));
         return;
     }
-
     m_downloadDir = FS::PathCombine(Horizon::buildsRoot(), ".download", m_tag);
     if (!FS::ensureFolderPathExists(m_downloadDir)) {
         fail(tr("Could not create %1.").arg(m_downloadDir));
@@ -131,8 +127,7 @@ void HorizonBuildTask::releaseFetched()
     }
     setStatus(tr("Downloading Horizon %1...").arg(m_tag));
     m_job = makeShared<NetJob>(tr("Horizon %1").arg(m_tag), APPLICATION->network());
-    m_job->addNetAction(Net::Download::makeFile(QUrl(sumsUrl), FS::PathCombine(m_downloadDir, "SHA256SUMS")));
-    m_job->addNetAction(Net::Download::makeFile(QUrl(archiveUrl), FS::PathCombine(m_downloadDir, assetName)));
+    m_job->addNetAction(Net::Download::makeFile(m_archiveUrl, FS::PathCombine(m_downloadDir, assetName)));
     connect(m_job.get(), &Task::progress, this, &Task::setProgress);
     connect(m_job.get(), &Task::succeeded, this, &HorizonBuildTask::downloadsFinished);
     connect(m_job.get(), &Task::failed, this, [this](const QString& reason) {
@@ -145,15 +140,8 @@ void HorizonBuildTask::downloadsFinished()
 {
     const QString assetName = Horizon::platformAsset();
     const QString archive = FS::PathCombine(m_downloadDir, assetName);
-    QFile sumsFile(FS::PathCombine(m_downloadDir, "SHA256SUMS"));
-    if (!sumsFile.open(QIODevice::ReadOnly)) {
-        fail(tr("Could not read the checksums of Horizon %1.").arg(m_tag));
-        return;
-    }
-    const QString expected = Horizon::expectedSha256(sumsFile.readAll(), assetName);
-    sumsFile.close();
-    const QString actual = Horizon::sha256Of(archive);
-    if (expected.isEmpty() || actual != expected) {
+    const auto expected = m_release.files.value(assetName);
+    if (QFileInfo(archive).size() != expected.size || Horizon::sha256Of(archive) != expected.sha256) {
         fail(tr("The download of Horizon %1 is damaged: its SHA-256 doesn't match SHA256SUMS.").arg(m_tag));
         return;
     }
@@ -195,6 +183,10 @@ void HorizonBuildTask::extractionFinished()
         QFile::setPermissions(path, QFile::permissions(path) | QFileDevice::ExeOwner | QFileDevice::ExeGroup | QFileDevice::ExeOther);
 #endif
     }
+    if (Horizon::buildMinecraftVersion(root) != m_context->minecraftVersion) {
+        fail(tr("Horizon %1 has no matching research-lock.json for Minecraft %2.").arg(m_tag, m_context->minecraftVersion));
+        return;
+    }
 
     QSaveFile marker(build.filePath(".installed"));
     if (!marker.open(QIODevice::WriteOnly) || marker.write(m_tag.toUtf8()) < 0 || !marker.commit()) {
@@ -228,7 +220,7 @@ void HorizonBuildTask::useInstalled(const QString& reason)
                  .arg(reason, m_pinned));
         return;
     }
-    const QString tag = Horizon::newestInstalledBuild();
+    const QString tag = Horizon::newestInstalledBuild(m_context->minecraftVersion);
     if (tag.isEmpty()) {
         fail(reason.isEmpty() ? tr("No Horizon build is installed.") : tr("%1 No Horizon build is installed yet.").arg(reason));
         return;
@@ -243,6 +235,10 @@ void HorizonBuildTask::finishWith(const QString& tag)
     const QString dir = Horizon::buildDir(tag);
     if (!Horizon::isInstalledBaseBuild(dir)) {
         fail(tr("The selected Horizon build %1 is missing or incomplete in %2.").arg(tag, dir));
+        return;
+    }
+    if (Horizon::buildMinecraftVersion(dir) != m_context->minecraftVersion) {
+        fail(tr("Installed Horizon %1 does not match Minecraft %2.").arg(tag, m_context->minecraftVersion));
         return;
     }
     m_context->buildTag = tag;

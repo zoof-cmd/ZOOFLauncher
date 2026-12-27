@@ -782,7 +782,8 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_settings->registerSetting("ElyPatchPreference", 1);
 
         // Horizon: where its game builds, its mod index and the SDK for native mods come from
-        m_settings->registerSetting("HorizonBuildsRepo", "horizon-rust/horizon");
+        m_settings->registerSetting("HorizonBuildsRepo", "horizon-rust/horizon");  // Legacy, ignored.
+        m_settings->registerSetting("HorizonReleasesUrl", "https://dl.playhorizon.dev/dist/releases.json");
         m_settings->registerSetting("HorizonChannel", "stable");
         m_settings->registerSetting("HorizonModIndexUrl", "https://horizon-mirror.nikitagrimm.de/mods/index.json");
         m_settings->registerSetting("HorizonCustomModSources", QStringList{});

@@ -1195,6 +1195,7 @@ LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, Minecraf
 
     // check java
     if (horizon) {
+        horizonContext->minecraftVersion = getPackProfile()->getComponentVersion("net.minecraft");
         process->appendStep(makeShared<AutoInstallJava>(pptr, horizonContext));
     } else {
         process->appendStep(makeShared<AutoInstallJava>(pptr));
