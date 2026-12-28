@@ -785,7 +785,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_settings->registerSetting("HorizonBuildsRepo", "horizon-rust/horizon");  // Legacy, ignored.
         m_settings->registerSetting("HorizonReleasesUrl", "https://dl.playhorizon.dev/dist/releases.json");
         m_settings->registerSetting("HorizonChannel", "stable");
-        m_settings->registerSetting("HorizonModIndexUrl", "https://horizon-mirror.nikitagrimm.de/mods/index.json");
+        m_settings->registerSetting("HorizonModIndexUrl", QString());  // Automatic by Minecraft version
         m_settings->registerSetting("HorizonCustomModSources", QStringList{});
         m_settings->registerSetting("HorizonSdkMirror", "https://horizon-mirror.nikitagrimm.de");
         // Native mods are Rust code compiled and run without a sandbox: installing the first one asks the player once.

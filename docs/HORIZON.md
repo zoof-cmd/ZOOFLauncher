@@ -128,7 +128,9 @@ Horizon переносит свой дом в ProgramData). Если архив 
 
 ## Каталог модов
 
-Индекс `HorizonModIndexUrl` (по умолчанию `https://horizon-mirror.nikitagrimm.de/mods/index.json`) — источник
+Пустое поле `HorizonModIndexUrl` включает автоматический выбор: для 26.4.1 используется
+`https://horizon-rust.github.io/horizon-mods/index.json`, для 26.3 — `https://horizon-mirror.nikitagrimm.de/mods/index.json`.
+Введённый вручную адрес имеет приоритет. Выбранный индекс — источник
 **Horizon** в стандартных окнах загрузки (`HorizonMirrorAPI`, провайдер `ResourceProvider::HORIZON`, загрузчик
 `ModLoaderType::Horizon`). У Horizon-инстанса окно «Скачать моды» по умолчанию показывает только его (моды Modrinth и CurseForge
 для Java к Horizon не подходят); в окнах ресурспаков и шейдеров он идёт первым рядом с Modrinth и CurseForge.

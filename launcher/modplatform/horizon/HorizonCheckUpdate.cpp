@@ -77,7 +77,8 @@ void HorizonCheckUpdate::executeTask()
     // Check the official index and every configured custom index. Installed mods from
     // custom sources keep the same Horizon provider and project id metadata.
     QStringList urls;
-    const QString officialUrl = APPLICATION->settings()->get("HorizonModIndexUrl").toString().trimmed();
+    const auto officialUrl = HorizonMirrorAPI::indexUrl(APPLICATION->settings()->get("HorizonModIndexUrl").toString(),
+                                                       m_gameVersions.empty() ? QString() : m_gameVersions.front().toString());
     if (!officialUrl.isEmpty())
         urls.append(officialUrl);
     for (const auto& url : APPLICATION->settings()->get("HorizonCustomModSources").toStringList()) {
@@ -228,7 +229,7 @@ void HorizonCheckUpdate::checkVersionsResponse()
         const Horizon::HorizonModIndex* foundIndex = nullptr;
         for (const auto& index : m_indexes) {
             for (const auto& mod : index->data().mods) {
-                if (mod.id == modId) {
+                if (mod.id == modId && (m_gameVersions.empty() || mod.game.isEmpty() || mod.game == m_gameVersions.front().toString())) {
                     found = &mod;
                     foundIndex = index.get();
                     break;

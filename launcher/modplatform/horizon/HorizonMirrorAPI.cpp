@@ -143,7 +143,8 @@ class HorizonSearchTask : public Task {
    protected:
     void executeTask() override
     {
-        const QString url = APPLICATION->settings()->get("HorizonModIndexUrl").toString().trimmed();
+        const auto url = HorizonMirrorAPI::indexUrl(APPLICATION->settings()->get("HorizonModIndexUrl").toString(),
+                                                    HorizonMirrorAPI::gameFilter(m_args));
         auto& cached = cache();
         if (cached.index && cached.url == url && cached.fetched.secsTo(QDateTime::currentDateTimeUtc()) < cacheSeconds) {
             m_worldAtlas = cached.worldAtlas;
@@ -195,7 +196,7 @@ class HorizonSearchTask : public Task {
     {
         auto packs = HorizonMirrorAPI::packsFrom(index, m_args.type, m_args.search.value_or(QString()),
                                                  m_args.sorting ? m_args.sorting->name : QString(), m_args.offset,
-                                                 m_worldAtlas ? &*m_worldAtlas : nullptr);
+                                                 m_worldAtlas ? &*m_worldAtlas : nullptr, HorizonMirrorAPI::gameFilter(m_args));
         if (m_callbacks.on_succeed)
             m_callbacks.on_succeed(packs);
         emitSucceeded();
@@ -216,15 +217,32 @@ class HorizonSearchTask : public Task {
 
 }  // namespace
 
+QString HorizonMirrorAPI::indexUrl(const QString& configured, const QString& game)
+{
+    const auto url = configured.trimmed();
+    if (!url.isEmpty())
+        return url;
+    return game == Horizon::legacyMinecraftVersion() ? QStringLiteral("https://horizon-mirror.nikitagrimm.de/mods/index.json")
+                                                     : QStringLiteral("https://horizon-rust.github.io/horizon-mods/index.json");
+}
+
+QString HorizonMirrorAPI::gameFilter(const SearchArgs& args)
+{
+    return args.versions && args.versions->size() == 1 ? args.versions->front().toString() : QString();
+}
+
 QList<ModPlatform::IndexedPack::Ptr> HorizonMirrorAPI::packsFrom(const Horizon::HorizonModIndex& index,
                                                                  ModPlatform::ResourceType type,
                                                                  const QString& search,
                                                                  const QString& sorting,
                                                                  int offset,
-                                                                 const Horizon::HorizonMod* extraMod)
+                                                                 const Horizon::HorizonMod* extraMod,
+                                                                 const QString& game)
 {
     QList<const HorizonMod*> found;
     for (const auto& mod : index.data().mods) {
+        if (!game.isEmpty() && !mod.game.isEmpty() && mod.game != game)
+            continue;
         if (kindMatches(mod.kind, type) && searchMatches(mod, search.trimmed()))
             found.append(&mod);
     }

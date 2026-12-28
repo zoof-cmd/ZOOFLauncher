@@ -91,6 +91,20 @@ void HorizonMirrorAPITest::test_realOfficialSchemaWhenProvided()
     QVERIFY2(index.load(bytes, &error), qPrintable(error));
     QVERIFY(index.data().officialSchema);
     QVERIFY(!index.data().mods.isEmpty());
+    for (const QString game : { "26.4.1", "26.3" }) {
+        QStringList ids;
+        for (int offset = 0;; offset += HorizonMirrorAPI::pageSize) {
+            const auto page = HorizonMirrorAPI::packsFrom(index, ModPlatform::ResourceType::Mod, {}, "name", offset, nullptr, game);
+            if (page.isEmpty())
+                break;
+            for (const auto& pack : page) {
+                QCOMPARE(pack->versions.first().mcVersion, QStringList{ game });
+                QVERIFY(!ids.contains(pack->addonId.toString()));
+                ids << pack->addonId.toString();
+            }
+        }
+        qInfo() << game << "ordinary mods:" << ids.size();
+    }
     for (const auto& mod : index.data().mods) {
         QVERIFY(mod.game == "26.3" || mod.game == "26.4.1");
         QVERIFY(mod.kind != Horizon::HorizonModKind::NativeMod);
@@ -159,6 +173,20 @@ void HorizonMirrorAPITest::test_officialSchema()
     QCOMPARE(shaders.size(), 1);
     QCOMPARE(shaders.first()->versions.first().fileId.toString(), QStringLiteral("shader"));
     QCOMPARE(shaders.first()->versions.first().mcVersion, QStringList{ "26.4.1" });
+
+    root["projects"] = QJsonArray{ project("normal", "mod", QJsonArray{ version("1", hashA), version("2", hashC, "26.4.1"),
+                                                                       version("0", hashA, "26.4.1") }) };
+    QVERIFY2(index.load(QJsonDocument(root).toJson(), &error), qPrintable(error));
+    QCOMPARE(index.data().mods.size(), 2);
+    QCOMPARE(index.data().mods.last().version, QString("2"));
+    const auto current = HorizonMirrorAPI::packsFrom(index, ModPlatform::ResourceType::Mod, {}, "name", 0, nullptr, "26.4.1");
+    QCOMPARE(current.size(), 1);
+    QCOMPARE(current.first()->versions.first().hash, hashC);
+    const auto legacy = CustomModSourceAPI::packsFrom({ index.data() }, ModPlatform::ResourceType::Mod, {}, "name", 0, "26.3");
+    QCOMPARE(legacy.size(), 1);
+    QCOMPARE(legacy.first()->versions.first().hash, hashA);
+    QCOMPARE(HorizonMirrorAPI::indexUrl({}, "26.4.1"), QString("https://horizon-rust.github.io/horizon-mods/index.json"));
+    QCOMPARE(HorizonMirrorAPI::indexUrl("https://example.org/index.json", "26.4.1"), QString("https://example.org/index.json"));
 
     root.insert("revoked", QJsonArray{ QJsonObject{ { "id", "normal" }, { "sha256", 42 } } });
     QVERIFY(!index.load(QJsonDocument(root).toJson(), &error));

@@ -13,8 +13,7 @@
 - **Horizon** как загрузчик Minecraft («Новый инстанс» → «Свой» → 26.4.1 → Horizon):
   - обычный инстанс без отдельного лаунчера: сборка игры скачивается и готовится сама при запуске;
   - запуск с аккаунтом, выбранным в лаунчере (Microsoft, Ely.by или офлайн);
-  - моды, ресурспаки и шейдеры из каталога
-    [`horizon-mirror`](https://horizon-mirror.nikitagrimm.de/mods/index.json) в стандартном окне загрузки;
+  - автоматический выбор каталога модов: PlayHorizon для 26.4.1 и `horizon-mirror` для 26.3;
   - сборки из [подписанного списка Horizon](https://dl.playhorizon.dev/dist/releases.json).
 
 Подробности — в [docs/HORIZON.md](docs/HORIZON.md).

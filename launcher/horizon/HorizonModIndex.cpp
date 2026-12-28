@@ -182,6 +182,7 @@ HorizonModIndexData parseOfficialIndex(const QJsonObject& root)
             if (kind != QLatin1String("mod") && kind != QLatin1String("shader"))
                 continue;
             const auto versions = Json::requireIsType<QJsonArray>(project, "versions");
+            QSet<QString> acceptedGames;
             for (const auto& item : versions) {
                 try {
                     const auto version = Json::requireIsType<QJsonObject>(item, "version");
@@ -190,7 +191,8 @@ HorizonModIndexData parseOfficialIndex(const QJsonObject& root)
                     const auto hash = requireNonEmptyString(file, "sha256");
                     if (revokedVersions.contains(id + QLatin1Char('\n') + number) || revokedHashes.contains(hash))
                         continue;
-                    if (!isSupportedMinecraftVersion(requireNonEmptyString(version, "game")) ||
+                    const auto game = requireNonEmptyString(version, "game");
+                    if (!isSupportedMinecraftVersion(game) || acceptedGames.contains(game) ||
                         requireNonEmptyString(version, "api") != QLatin1String("0.2"))
                         continue;
                     const auto fileName = requireNonEmptyString(file, "name");
@@ -218,7 +220,8 @@ HorizonModIndexData parseOfficialIndex(const QJsonObject& root)
                     auto mod = parseModEntry(flat);
                     mod.fileUrl = url.toString(QUrl::FullyEncoded);
                     index.mods.append(mod);
-                    break;
+                    // Publisher order is newest first. Keep one valid release per Minecraft version.
+                    acceptedGames.insert(game);
                 } catch (const Json::JsonException&) {
                     // A broken version must not prevent a later valid version being used.
                 }

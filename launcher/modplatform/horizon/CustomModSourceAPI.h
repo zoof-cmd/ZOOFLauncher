@@ -35,7 +35,8 @@ class CustomModSourceAPI : public ResourceAPI {
                                                           ModPlatform::ResourceType type,
                                                           const QString& search,
                                                           const QString& sorting,
-                                                          int offset);
+                                                          int offset,
+                                                          const QString& game = {});
 
     // Pure virtual stubs - custom sources don't support these operations
     std::pair<Task::Ptr, QByteArray*> getProjects(QStringList) const override { return { nullptr, nullptr }; }

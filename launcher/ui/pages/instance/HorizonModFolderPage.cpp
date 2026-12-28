@@ -8,6 +8,7 @@
 
 #include "Application.h"
 #include "minecraft/MinecraftInstance.h"
+#include "minecraft/PackProfile.h"
 #include "minecraft/mod/HorizonModFolderModel.h"
 #include "modplatform/horizon/HorizonCheckUpdate.h"
 #include "settings/SettingsObject.h"
@@ -92,6 +93,8 @@ void HorizonModFolderPage::checkForUpdates()
         oldFiles.insert(resource->name(), resource->fileinfo().absoluteFilePath());
 
     std::vector<Version> versions;
+    if (auto* instance = dynamic_cast<MinecraftInstance*>(m_instance))
+        versions.emplace_back(instance->getPackProfile()->getComponentVersion("net.minecraft"));
     // Not makeShared: it takes arguments by value, and the task keeps a reference to the resource list.
     shared_qobject_ptr<HorizonCheckUpdate> check(new HorizonCheckUpdate(resources, versions, QList<ModPlatform::ModLoaderType>{}, m_model));
     QString failure;

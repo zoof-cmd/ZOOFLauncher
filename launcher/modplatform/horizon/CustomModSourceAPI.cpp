@@ -244,7 +244,8 @@ class CustomModSourceSearchTask : public Task {
     void answer(const QList<HorizonModIndexData>& dataList)
     {
         auto packs = CustomModSourceAPI::packsFrom(dataList, m_args.type, m_args.search.value_or(QString()),
-                                                   m_args.sorting ? m_args.sorting->name : QString(), m_args.offset);
+                                                   m_args.sorting ? m_args.sorting->name : QString(), m_args.offset,
+                                                   HorizonMirrorAPI::gameFilter(m_args));
         if (m_callbacks.on_succeed)
             m_callbacks.on_succeed(packs);
         emitSucceeded();
@@ -346,11 +347,14 @@ QList<ModPlatform::IndexedPack::Ptr> CustomModSourceAPI::packsFrom(const QList<H
                                                                    ModPlatform::ResourceType type,
                                                                    const QString& search,
                                                                    const QString& sorting,
-                                                                   int offset)
+                                                                   int offset,
+                                                                   const QString& game)
 {
     QList<std::pair<const HorizonMod*, const HorizonModIndexData*>> found;
     for (const auto& data : dataList) {
         for (const auto& mod : data.mods) {
+            if (!game.isEmpty() && !mod.game.isEmpty() && mod.game != game)
+                continue;
             if (kindMatches(mod.kind, type) && searchMatches(mod, search.trimmed())) {
                 found.append({ &mod, &data });
             }

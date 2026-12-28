@@ -637,7 +637,7 @@
            <item row="2" column="1">
             <widget class="QLineEdit" name="horizonModIndexUrl">
              <property name="placeholderText">
-              <string notr="true">https://horizon-mirror.nikitagrimm.de/mods/index.json</string>
+              <string>Automatic: PlayHorizon (26.4.1), legacy mirror (26.3)</string>
              </property>
             </widget>
            </item>

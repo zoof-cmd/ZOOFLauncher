@@ -20,6 +20,8 @@ struct HorizonMod;
  */
 class HorizonMirrorAPI : public ResourceAPI {
    public:
+    static QString indexUrl(const QString& configured, const QString& game);
+    static QString gameFilter(const SearchArgs& args);
     //! The page of the projects of `type` in `index` matching `search`, sorted by `sorting` ("name" or "newest"),
     //! starting at `offset`; a page holds at most pageSize projects, each with its one version already loaded.
     static QList<ModPlatform::IndexedPack::Ptr> packsFrom(const Horizon::HorizonModIndex& index,
@@ -27,7 +29,8 @@ class HorizonMirrorAPI : public ResourceAPI {
                                                           const QString& search,
                                                           const QString& sorting,
                                                           int offset,
-                                                          const Horizon::HorizonMod* extraMod = nullptr);
+                                                          const Horizon::HorizonMod* extraMod = nullptr,
+                                                          const QString& game = {});
     static constexpr int pageSize = 25;
 
     //! Forgets the downloaded index, so the next search downloads it again.
