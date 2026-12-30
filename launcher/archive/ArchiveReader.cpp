@@ -22,6 +22,7 @@
 #include <archive.h>
 #include <archive_entry.h>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QUrl>
 #include <functional>
@@ -92,14 +93,23 @@ int ArchiveReader::File::readNextHeader()
     return archive_read_next_header(m_archive.get(), &m_entry);
 }
 
+static int openArchive(archive* a, const QString& path, size_t blockSize)
+{
+#ifdef Q_OS_WIN
+    return archive_read_open_filename_w(a, path.toStdWString().c_str(), blockSize);
+#else
+    // On Unix libarchive converts wide paths via LC_CTYPE, losing non-ASCII names in the C locale.
+    return archive_read_open_filename(a, QFile::encodeName(path).constData(), blockSize);
+#endif
+}
+
 auto ArchiveReader::goToFile(const QString& filename) -> std::unique_ptr<File>
 {
     auto f = std::make_unique<File>();
     auto* a = f->m_archive.get();
     archive_read_support_format_all(a);
     archive_read_support_filter_all(a);
-    auto fileName = m_archivePath.toStdWString();
-    if (archive_read_open_filename_w(a, fileName.data(), m_blockSize) != ARCHIVE_OK) {
+    if (openArchive(a, m_archivePath, m_blockSize) != ARCHIVE_OK) {
         qCritical() << "Failed to open archive file:" << m_archivePath << "-" << archive_error_string(a);
         return nullptr;
     }
@@ -217,8 +227,7 @@ bool ArchiveReader::parse(const std::function<bool(File*, bool&)>& doStuff)
     auto* a = f->m_archive.get();
     archive_read_support_format_all(a);
     archive_read_support_filter_all(a);
-    auto fileName = m_archivePath.toStdWString();
-    if (archive_read_open_filename_w(a, fileName.data(), m_blockSize) != ARCHIVE_OK) {
+    if (openArchive(a, m_archivePath, m_blockSize) != ARCHIVE_OK) {
         qCritical() << "Failed to open archive file:" << m_archivePath << "-" << f->error();
         return false;
     }

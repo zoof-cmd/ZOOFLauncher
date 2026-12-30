@@ -3,9 +3,11 @@
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+#include <clocale>
 
 #include <archive/ArchiveWriter.h>
 #include <horizon/HorizonModFiles.h>
@@ -41,6 +43,37 @@ class HorizonModFolderModelTest : public QObject {
     }
 
    private slots:
+    void nativeModInCyrillicPath()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto source = root.filePath(QStringLiteral("Загрузки/Мой мод.hmod"));
+        const auto game = root.filePath(QStringLiteral("тест/minecraft"));
+        const auto mods = game + "/horizon-mods";
+        const auto native = game + "/horizon-native-mods";
+        QVERIFY(QDir().mkpath(QFileInfo(source).absolutePath()));
+        QVERIFY(QDir().mkpath(mods));
+        QVERIFY(writeMod(root.filePath("fixture.hmod"), "id = \"native_test\"\n[native]\ngame = \"26.4.1\"\n"));
+        QVERIFY(QFile::copy(root.filePath("fixture.hmod"), source));
+        {
+            HorizonModFolderModel model(mods, nullptr);
+            model.setNativeConsent([] { return true; });
+            // Simulate a launcher without a working UTF-8 locale.
+            const QByteArray previous(std::setlocale(LC_CTYPE, nullptr));
+            const auto restore = qScopeGuard([&] { std::setlocale(LC_CTYPE, previous.constData()); });
+            QVERIFY(std::setlocale(LC_CTYPE, "C"));
+            QVERIFY(model.installResource(source));
+        }
+        HorizonModFolderModel model(native, nullptr);
+        QVERIFY(refresh(model));
+        QCOMPARE(model.size(), 1);
+        QCOMPARE(model.at(0).mod_id(), QString("native_test"));
+        QVERIFY(model.at(0).enabled());
+        QVERIFY(model.setResourceEnabled({ model.index(0, 0) }, EnableAction::DISABLE));
+        QVERIFY(model.setResourceEnabled({ model.index(0, 0) }, EnableAction::ENABLE));
+        QVERIFY(file(game + "/horizon-mods.txt").contains("mod.native_test:true"));
+    }
+
     void listsModsFromTheirManifests()
     {
         QTemporaryDir game;
