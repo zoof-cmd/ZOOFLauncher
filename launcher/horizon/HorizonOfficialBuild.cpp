@@ -263,8 +263,10 @@ void OfficialBuild::prepare()
         m_ids << mod->id;
         inputs += digest.toLatin1();
     }
-    if (m_ids.isEmpty())
+    if (m_ids.isEmpty()) {
+        setStatus(tr("Нативные моды выключены"));
         return emitSucceeded();
+    }
     m_ids.sort();
     m_key = hash(inputs);
     const auto saved = object(m_root + "/" + m_key + ".json");
@@ -273,7 +275,9 @@ void OfficialBuild::prepare()
         const auto path = m_root + "/versions/" + version;
         const auto digest = resultDigest(path);
         if (!digest.isEmpty() && digest == saved.value("digest").toString()) {
-            report(tr("Проверенный кэш нативной сборки: %1").arg(version));
+            const auto status = tr("Проверенный кэш нативной сборки: %1").arg(version);
+            report(status);
+            setStatus(status);
             m_context->gameBuild = path;
             return emitSucceeded();
         }
