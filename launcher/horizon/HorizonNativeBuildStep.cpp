@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "HorizonNativeBuildStep.h"
+#include "HorizonOfficialBuild.h"
 
 #include <QDir>
 #include <QFile>
@@ -123,6 +124,8 @@ bool HorizonNativeBuildStep::haveInputs() const
 
 bool HorizonNativeBuildStep::abort()
 {
+    if (m_official)
+        m_official->abort();
     if (m_job) {
         m_job->disconnect(this);
         m_job->abort();
@@ -146,7 +149,8 @@ void HorizonNativeBuildStep::executeTask()
     emit logLine(tr("Native mods turned on: %1").arg(mods.join(", ")), MessageLevel::Launcher);
     m_parent->setDetails(tr("Подготовка нативных модов: %1").arg(mods.size()));
 
-    if (!APPLICATION->settings()->get("HorizonNativeModsAllowed").toBool()) {
+    const bool consent = APPLICATION->settings()->get("HorizonNativeModsAllowed").toBool();
+    if (!consent) {
         fail(tr("Native mods run without a sandbox and aren't allowed yet. Install a native mod from the instance's "
                 "Native Mods page to allow them, or turn the native mods off."));
         return;
@@ -155,11 +159,28 @@ void HorizonNativeBuildStep::executeTask()
         fail(tr("Не удалось определить сборку Horizon или платформу для загрузки SDK."));
         return;
     }
-    if (QFileInfo(program()).isFile() && haveInputs()) {
+    if (QFileInfo(program()).isFile()) {
+        if (!haveInputs()) {
+            fail(tr("Для старой сборки %1 отсутствует локальный SDK или архив исходников.").arg(m_context->buildTag));
+            return;
+        }
         prepareMixins();
         return;
     }
-    fail(tr("Для сборки %1 недоступны horizon-native-build или локальный SDK. Отключите нативные моды в этом экземпляре.").arg(m_context->buildTag));
+    auto task = makeShared<Horizon::OfficialBuild>(m_context, m_instance->gameRoot(), Horizon::nativeWorkDir(),
+                                                   Horizon::releasesUrl(), APPLICATION->network(), m_mode, consent);
+    connect(task.get(), &Horizon::OfficialBuild::output, this, [this](const QString& text) {
+        emit logLine(text, MessageLevel::Launcher);
+    });
+    connect(task.get(), &Task::status, this, [this](const QString& text) {
+        setStatus(text);
+        m_parent->setDetails(text);
+    });
+    connect(task.get(), &Task::progress, this, &Task::setProgress);
+    connect(task.get(), &Task::failed, this, &HorizonNativeBuildStep::fail);
+    connect(task.get(), &Task::succeeded, this, [this] { emitSucceeded(); });
+    m_official = task;
+    task->start();
 }
 
 void HorizonNativeBuildStep::prepareMixins()

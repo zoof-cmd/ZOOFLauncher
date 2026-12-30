@@ -39,8 +39,8 @@ uid `rs.horizon`, требует `net.minecraft` версии инстанса, 
    Если в кэше меты лаунчера нет `meta/net.minecraft/<версия>.json` (из него `horizon-prepare` читает описание версии),
    шаг сначала заново качает его через индекс метаданных.
 3. **HorizonNativeBuildStep** — если в инстансе включены нативные моды, собирает их в отдельную сборку игры
-   (`horizon-native-build`, см. «Нативные моды»); играет она, а не обычная. Без включённых нативных модов шаг
-   сразу завершается.
+   (официальный `horizon-launcher native-build` с подписанным SDK или старый `horizon-native-build`, см.
+   «Нативные моды»); играет она, а не обычная. Без включённых нативных модов шаг сразу завершается.
 4. **HorizonGameStep** — `horizon-client --resources … --game-dir <minecraft/> --home <minecraft/>`, размер окна или
    `--fullscreen` из настроек инстанса, быстрый вход в мир/на сервер. Сессия:
    - Microsoft — JSON сессии через stdin (`--session-stdin`), токен не попадает в командную строку;
@@ -72,10 +72,37 @@ Java выбранной версии, и показываются обычным
 (`Horizon::askNativeModConsent`, настройка `HorizonNativeModsAllowed`): моды собираются и запускаются без
 песочницы, с правами пользователя, и повторно лаунчер не спрашивает. Без разрешения нативный мод не установится.
 
-В новых официальных архивах нет `horizon-native-build`. Отключите нативные моды перед запуском.
-Новый формат `sdk.json` пока не поддерживается. Для старых сборок доступна компиляция с уже установленными
-`horizon-native-build`, SDK в `<data>/horizon/sdk/<tag>` и исходниками в `<data>/horizon/source/<tag>.tar.gz`.
-Дальнейшие инструкции относятся только к таким сборкам.
+Лаунчер сам выбирает механизм сборки:
+
+- **Новые официальные сборки** (в архиве игры нет `horizon-native-build`) собираются официальным CLI
+  `horizon-launcher native-build --version <tag> --trust-native-code` из подписанного списка сборок
+  (`HorizonReleasesUrl`). Лаунчер берёт из списка самый новый `launcher@*` для своей платформы
+  (`horizon-launcher-linux-x86_64.tar.gz` или `horizon-launcher-windows-x64.zip`), проверяет `SHA256SUMS` по
+  подписи списка и SHA-256 архива. CLI сам скачивает и проверяет подписанный `sdk.json` по полному SHA коммита
+  сборки, нужные срезы SDK (`api-source`, `build-data`, `api`, `engine`, `runtime`), Rust из `toolchain.rust`,
+  `horizon-mixins` из `mixins.rev` и собирает моды против предсобранного движка — без полной пересборки Horizon.
+  На Linux x86_64 используется `x86_64-unknown-linux-gnu`, на Windows — `x86_64-pc-windows-gnu`; на NixOS CLI
+  запускается через `nix-shell` с `pkg-config`, `alsa-lib` и `systemd`. Установка Rust, Cargo или SDK вручную не
+  нужна. Если нативных модов нет или все выключены, шаг пропускается и запускается обычная сборка игры.
+- **Старые сборки и сборки форка** с `horizon-native-build` сохраняют прежний путь: SDK в
+  `<data>/horizon/sdk/<tag>`, исходники в `<data>/horizon/source/<tag>.tar.gz`.
+
+Всё, что создаёт официальный CLI, лежит в `<data>/horizon/native/official-horizon-<платформа>/`:
+
+- `releases.json` — последний проверенный подписанный список сборок (в офлайне используется он);
+- `versions/<tag>/` — подготовленная копия базовой сборки игры со ссылкой (на Windows — junction, при
+  невозможности — копией) на общие ресурсы;
+- `native/` — собственный кэш CLI: SDK, Rust, `horizon-mixins`, `prebuilt-build/` и `build.log`;
+- `versions/native-<commit>-<hash>/` — готовые сборки с модами и `native-mods.json`;
+- `<hash-набора>.json` — квитанция кэша (`version` и SHA-256 клиента и библиотек);
+- `build.log` — весь вывод сборки; подробный лог CLI — `native/build.log`.
+
+Ключ кэша включает SHA-256 CLI и `sdk.json`, тег сборки, SHA-256 `research-lock.json` базовой сборки и SHA-256
+всех включённых `.hmod`. При совпадении ключа и целостности файлов (проверяются `native-mods.json`: база, коммит
+Horizon, версия Minecraft, Rust, ревизия mixins, список и хэши библиотек; хэш `sdk.json` сверяется с подписанным
+списком) сборка переиспользуется без запуска CLI и без сети — в том числе в режиме «Автономно». Изменение любого
+включённого мода, зависимостей, CLI, SDK или версии игры пересобирает результат. Ошибка самого мода выводится с
+кодом и путём к `build.log` (например, `E_INVALID_BINDING` у Zoof Graphics 0.1.1 на `0ee5716`).
 
 ### horizon-native-build
 

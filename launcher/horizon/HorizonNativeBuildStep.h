@@ -50,6 +50,7 @@ class HorizonNativeBuildStep : public LaunchStep {
     QProcess* m_process = nullptr;
     shared_qobject_ptr<NetJob> m_job;
     Task::Ptr m_extract;
+    Task::Ptr m_official;
     QString m_downloadDir;
     QByteArray m_stdoutBuffer;
     QString m_lastError;

@@ -11,6 +11,8 @@
 
 #include <archive/ArchiveWriter.h>
 #include <horizon/HorizonModFiles.h>
+#include <horizon/HorizonOfficialBuild.h>
+#include <horizon/HorizonNativeBuildStep.h>
 #include <minecraft/mod/HorizonModFolderModel.h>
 
 class HorizonModFolderModelTest : public QObject {
@@ -43,6 +45,52 @@ class HorizonModFolderModelTest : public QObject {
     }
 
    private slots:
+    void officialBuildConsent()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        auto context = std::make_shared<Horizon::LaunchContext>();
+        context->buildTag = "nightly-2026-12-29-fbf1ec3";
+        context->minecraftVersion = "26.4.1";
+        Horizon::OfficialBuild task(context, root.path(), root.path(), {}, nullptr, Net::Mode::Online, false);
+        task.start();
+        QVERIFY(task.isFinished() && !task.wasSuccessful());
+        QVERIFY(QDir(root.path()).isEmpty());
+    }
+
+    void officialBuildIntegration()
+    {
+        if (qgetenv("ZOOF_TEST_TRUST_NATIVE") != "yes")
+            QSKIP("Opt-in only: builds real native code");
+        const auto game = qEnvironmentVariable("ZOOF_TEST_GAME");
+        const auto root = qEnvironmentVariable("ZOOF_TEST_HORIZON");
+        const auto cache = qEnvironmentVariable("ZOOF_TEST_CACHE");
+        const auto tag = qEnvironmentVariable("ZOOF_TEST_TAG");
+        QVERIFY(!root.isEmpty() && !game.isEmpty() && !cache.isEmpty() && Horizon::isSafeTag(tag));
+        QVERIFY(!HorizonNativeBuildStep::enabledNativeMods(game).isEmpty());
+        QNetworkAccessManager network;
+        QString built;
+        for (const auto mode : { Net::Mode::Online, Net::Mode::Offline }) {
+            auto context = std::make_shared<Horizon::LaunchContext>();
+            context->buildTag = tag;
+            context->gameBuild = root + "/builds/" + tag;
+            context->resources = root + "/resources/" + tag;
+            context->minecraftVersion = Horizon::buildMinecraftVersion(context->gameBuild);
+            Horizon::OfficialBuild task(context, game, cache, QUrl("https://dl.playhorizon.dev/dist/releases.json"),
+                                        mode == Net::Mode::Online ? &network : nullptr, mode, true);
+            connect(&task, &Horizon::OfficialBuild::output, this, [](const QString& text) { qInfo().noquote() << text; });
+            task.start();
+            QTRY_VERIFY_WITH_TIMEOUT(task.isFinished(), 1200000);
+            QVERIFY2(task.wasSuccessful(), qPrintable(task.failReason()));
+            QVERIFY(Horizon::isInstalledBuild(context->gameBuild));
+            QVERIFY(context->gameBuild.startsWith(cache + "/"));
+            if (!built.isEmpty())
+                QCOMPARE(context->gameBuild, built);
+            built = context->gameBuild;
+            qInfo() << built;
+        }
+    }
+
     void nativeModInCyrillicPath()
     {
         QTemporaryDir root;
@@ -70,7 +118,9 @@ class HorizonModFolderModelTest : public QObject {
         QCOMPARE(model.at(0).mod_id(), QString("native_test"));
         QVERIFY(model.at(0).enabled());
         QVERIFY(model.setResourceEnabled({ model.index(0, 0) }, EnableAction::DISABLE));
+        QVERIFY(HorizonNativeBuildStep::enabledNativeMods(game).isEmpty());
         QVERIFY(model.setResourceEnabled({ model.index(0, 0) }, EnableAction::ENABLE));
+        QCOMPARE(HorizonNativeBuildStep::enabledNativeMods(game), QStringList{ "native_test" });
         QVERIFY(file(game + "/horizon-mods.txt").contains("mod.native_test:true"));
     }
 
